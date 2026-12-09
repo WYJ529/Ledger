@@ -11,5 +11,3 @@ Ledger is a native Android app for personal accounting and shared group expenses
 ## Project Documentation
 
 - [Requirements and design](documentation/Requirements_and_Design.md)
-- [Testing specification](documentation/Testing.md)
-- [Code review](documentation/Code_Review.md)

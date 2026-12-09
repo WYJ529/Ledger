@@ -27,12 +27,11 @@ describe('Unmocked: GET /api/ledger/meta', () => {
   // Input: anonymous GET request
   // Expected status code: 200
   // Expected behavior: lists supported currencies, categories and upload limits
-  // Expected output: { currencies, categories, documentImportAvailable, localStatementImportAvailable, maxDocumentBytes, maxImageBytes }
+  // Expected output: { currencies, categories, documentImportAvailable, maxDocumentBytes, maxImageBytes }
   test('Lists the supported formats and currencies', async () => {
     const meta = await request(createApp()).get('/api/ledger/meta');
     expect(meta.status).toBe(200);
     expect(meta.body.currencies).toContain('CAD');
-    expect(meta.body.localStatementImportAvailable).toBe(false);
     expect(meta.body.maxDocumentBytes).toBe(20 * 1024 * 1024);
     expect(meta.body.maxImageBytes).toBe(5 * 1024 * 1024);
     expect(meta.body).toMatchObject({ maxDocumentBytes: MAX_DOCUMENT_BYTES, maxImageBytes: MAX_IMAGE_BYTES });
@@ -108,15 +107,5 @@ describe('Unmocked: POST /api/ledger/imports/preview', () => {
       expect(response.status).toBe(503);
       expect(response.body.error).toContain('not configured');
     } finally { if (key !== undefined) process.env.OPENAI_API_KEY = key; }
-  });
-});
-
-describe('Unmocked: POST /api/ledger/imports/statement-preview', () => {
-  // Input: an older client requests a statement preview through the retired route.
-  // Expected: 410 with instructions to update the app and choose the explicit recognition action.
-  test('returns the upgrade instructions', async () => {
-    const response = await request(createApp()).post('/api/ledger/imports/statement-preview').send({});
-    expect(response.status).toBe(410);
-    expect(response.body).toEqual({ error: 'Update the app and choose Extract with OpenAI to preview a statement.' });
   });
 });

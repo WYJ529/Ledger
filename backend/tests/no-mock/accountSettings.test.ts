@@ -75,9 +75,9 @@ describe('Unmocked: PATCH /api/users/me', () => {
     const first = await registerAccount(db.app, account);
     const auth = `Bearer ${first.body.token}`;
     expect((await patch(auth, { email: 'contact@example.com', currentPassword: account.password })).status).toBe(200);
-    expect(await mongoUserStore.findByEmail('contact@example.com')).toMatchObject({ id: first.body.user.id });
+    expect((await UserModel.findOne({ email: 'contact@example.com' }).lean())?._id.toString()).toBe(first.body.user.id);
     expect((await patch(auth, { email: '', currentPassword: account.password })).status).toBe(200);
-    expect(await mongoUserStore.findByEmail('contact@example.com')).toBeNull();
+    expect(await UserModel.findOne({ email: 'contact@example.com' }).lean()).toBeNull();
     expect((await mongoUserStore.findById(requiredString(first.body.user.id)))?.email).toBeUndefined();
     expect((await patch(auth, { displayName: 'Updated' })).status).toBe(200);
   });

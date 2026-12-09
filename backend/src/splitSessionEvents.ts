@@ -1,5 +1,4 @@
 import { EventEmitter } from 'node:events';
-import { Types } from 'mongoose';
 import type { SplitSessionRecord } from './splitSessionStore';
 
 export interface SplitSessionUpdate {
@@ -21,7 +20,7 @@ export function publishSplitSessionUpdate(session: SplitSessionRecord, type: Spl
       event: {
         groupId: session.groupId.toString(), sessionId: session._id.toString(), sequence: session.sequence,
         type, ...(operationKey ? { operationKey } : persisted?.operationKey ? { operationKey: persisted.operationKey } : {}),
-        actorId: (actorId ? new Types.ObjectId(actorId) : persisted?.actorId)?.toString() ?? session.createdBy.toString(),
+        actorId: actorId ?? persisted?.actorId.toString() ?? session.createdBy.toString(),
       },
       session: splitSessionJson(session),
     } satisfies SplitSessionUpdate);

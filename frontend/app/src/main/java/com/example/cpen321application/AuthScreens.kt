@@ -21,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -268,12 +267,12 @@ private fun UsernameField(value: String, onChange: (String) -> Unit, enabled: Bo
 @Composable
 private fun PasswordField(
     value: String, onChange: (String) -> Unit, label: String, enabled: Boolean, error: String?,
-    supporting: String? = null, imeAction: ImeAction = ImeAction.Next,
+    imeAction: ImeAction = ImeAction.Next,
 ) {
     OutlinedTextField(
         value = value, onValueChange = { onChange(it.take(PASSWORD_MAX_LENGTH + 1)) }, label = { Text("${t(label)} *") },
         enabled = enabled, singleLine = true, isError = error != null,
-        supportingText = (error ?: supporting)?.let { { Text(t(it)) } },
+        supportingText = error?.let { { Text(t(it)) } },
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction, autoCorrectEnabled = false),
         modifier = Modifier.fillMaxWidth(),

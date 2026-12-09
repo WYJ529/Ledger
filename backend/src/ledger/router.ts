@@ -18,7 +18,7 @@ export function createLedgerRouter(dependencies: { fx?: FxProvider; extractor?: 
   let activeExtractions = 0;
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   router.get('/meta', (_req, res) => res.json({ currencies: CURRENCIES, categories: CATEGORIES,
-    documentImportAvailable: isDocumentRecognitionConfigured(), localStatementImportAvailable: false,
+    documentImportAvailable: isDocumentRecognitionConfigured(),
     maxDocumentBytes: MAX_DOCUMENT_BYTES, maxImageBytes: MAX_IMAGE_BYTES }));
   router.get('/exchange', rateLimit(120, 60000), asyncHandler(async (req, res) => {
     const { from, to, date } = req.query;
@@ -34,10 +34,6 @@ export function createLedgerRouter(dependencies: { fx?: FxProvider; extractor?: 
     try { res.json(await extractor.extract(file, currency)); }
     finally { activeExtractions--; }
   }));
-  // Older apps advertised this endpoint as local-only. Direct them to the new, explicitly labeled action.
-  router.post('/imports/statement-preview', (_req, res) => {
-    res.status(410).json({ error: 'Update the app and choose Extract with OpenAI to preview a statement.' });
-  });
   const handleError: ErrorRequestHandler = (error, _req, res, next) => {
     if (res.headersSent) { next(error); return; }
     if (error instanceof LedgerServiceError) { res.status(error.status).json({ error: error.message }); return; }

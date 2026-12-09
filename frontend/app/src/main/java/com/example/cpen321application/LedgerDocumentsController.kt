@@ -6,7 +6,6 @@ import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
 
 internal class LedgerDocumentsController(private val model: LedgerViewModel) {

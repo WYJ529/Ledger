@@ -72,14 +72,9 @@ function submittedReceipt(value: SplitSessionRecord | ReturnType<typeof parseCre
   });
 }
 
-function authorizedSessionId(value: unknown) {
-  return typeof value === 'string' && Types.ObjectId.isValid(value) ? new Types.ObjectId(value) : null;
-}
-
 async function authorizedSplitSession(sessionId: unknown, userId: string) {
-  const id = authorizedSessionId(sessionId);
-  if (!id) return null;
-  const session = await SplitSessionModel.findById(id).lean<SplitSessionRecord>();
+  if (typeof sessionId !== 'string' || !Types.ObjectId.isValid(sessionId)) return null;
+  const session = await SplitSessionModel.findById(new Types.ObjectId(sessionId)).lean<SplitSessionRecord>();
   if (!session) return null;
   const group = await findMemberGroup(session.groupId.toHexString(), userId);
   return group ? { session, group } : null;

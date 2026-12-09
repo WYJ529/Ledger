@@ -3,6 +3,7 @@ import request from 'supertest';
 import { createApp } from '../../src/app';
 import { memoryStores } from '../helpers/memoryStores';
 import { registerAccount } from '../helpers/registration';
+import { requiredString } from '../helpers/required';
 import { createLedgerRouter } from '../../src/ledger/router';
 import { FrankfurterFxProvider, OpenAiDocumentExtractor, LedgerServiceError, RECOGNITION_TIMEOUT_MS, type DocumentExtractor, type FxProvider } from '../../src/ledger/providers';
 // Mocked components: the OpenAI and Frankfurter HTTP `fetch`, the document extractors and the FX provider.
@@ -40,19 +41,6 @@ const sentBody = (http: jest.Mock) => JSON.parse(String(http.mock.calls[0]?.[1]?
   input: [{ content: [unknown, { type: string; file_data?: string }] }];
 };
 
-describe('Mocked: POST /api/ledger/imports/statement-preview', () => {
-  // Input: a PDF submitted to the retired route with a spy replacing the document extractor.
-  // Expected: 410 with upgrade instructions and zero calls to the extractor.
-  test('does not send a legacy upload for recognition', async () => {
-    const extract = jest.fn();
-    const app = createApp({ documentExtractor: { extract } });
-    const response = await request(app).post('/api/ledger/imports/statement-preview').send(document);
-    expect(response.status).toBe(410);
-    expect(response.body).toEqual({ error: 'Update the app and choose Extract with OpenAI to preview a statement.' });
-    expect(extract).not.toHaveBeenCalled();
-  });
-});
-
 // Interface GET /api/ledger/meta
 describe('Mocked: GET /api/ledger/meta', () => {
   // Input: GET while OPENAI_API_KEY is a setup placeholder; mock: extractor and FX provider
@@ -69,10 +57,10 @@ describe('Mocked: GET /api/ledger/meta', () => {
   // Input: GET while a real-looking key is set
   // Expected status code: 200
   // Expected behavior: recognition is advertised as available
-  // Expected output: { documentImportAvailable: true, localStatementImportAvailable: false }
+  // Expected output: { documentImportAvailable: true }
   test('Reports configured recognition as available', async () => {
     const response = await request(service()).get('/api/ledger/meta');
-    expect(response.body).toMatchObject({ documentImportAvailable: true, localStatementImportAvailable: false });
+    expect(response.body).toMatchObject({ documentImportAvailable: true });
   });
 });
 
@@ -184,7 +172,7 @@ describe('Mocked: POST /api/ledger/imports/preview', () => {
     const app = createApp({ ...memoryStores(), documentExtractor: { extract } });
     const account = await registerAccount(app, { username: 'preview_user', password: 'synthetic test passphrase' });
     expect(account.status).toBe(201);
-    const response = await preview(app).auth(account.body.token, { type: 'bearer' });
+    const response = await preview(app).auth(requiredString(account.body.token), { type: 'bearer' });
     expect(response.status).toBe(200);
     expect(response.body).toEqual(extraction);
     expect(extract).toHaveBeenCalledTimes(1);

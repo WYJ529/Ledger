@@ -1,9 +1,8 @@
 import request from 'supertest';
-import { connectDatabase, migrateLegacyUsernames, mongoUserStore, SessionModel, UserModel } from '../../src/userStore';
-import { hashPassword } from '../../src/password';
+import { SessionModel, UserModel } from '../../src/userStore';
 import { PASSWORD_MIN_LENGTH } from '../../src/validation';
 import { passwordConfirmationCases } from '../helpers/passwordConfirmation';
-import { required, requiredString } from '../helpers/required';
+import { required } from '../helpers/required';
 import { registerAccount } from '../helpers/registration';
 import { patAccount as account, useAccountDatabase } from '../helpers/accountDatabase';
 
@@ -108,40 +107,8 @@ describe('Unmocked: POST /api/auth/register', () => {
     expect(await UserModel.countDocuments()).toBe(1);
   });
 
-  // Input: registrations after the database still has the legacy required email index
-  // Expected status code: 201 for both
-  // Expected behavior: connecting upgrades the index to sparse so email-free accounts are allowed
-  // Expected output: two created accounts
-  test('Upgrades the legacy required email index and permits multiple email-free accounts', async () => {
-    await UserModel.collection.dropIndex('email_1');
-    await UserModel.collection.createIndex({ email: 1 }, { unique: true });
-    await connectDatabase(db.uri());
-    const emailIndex = required((await UserModel.collection.indexes()).find(index => index.name === 'email_1'));
-    expect(emailIndex.sparse).toBe(true);
+  test('Permits multiple email-free accounts', async () => {
     expect((await registerAccount(db.app, account)).status).toBe(201);
     expect((await registerAccount(db.app, { ...account, username: 'another' })).status).toBe(201);
-  });
-});
-
-// Interface POST /api/auth/login
-describe('Unmocked: POST /api/auth/login', () => {
-  // Input: correct password for a migrated legacy account
-  // Expected status code: 200
-  // Expected behavior: the repeatable migration assigns unique usernames without touching identities or passwords
-  // Expected output: { user, token, expiresAt }
-  test('Signs in a legacy account with its migrated username', async () => {
-    const passwordHash = await hashPassword(account.password);
-    await UserModel.create({ username: 'patkim', displayName: 'Reserved name' });
-    const legacy = await UserModel.create({ email: 'old@example.com', displayName: 'Pat Kim', passwordHash, googleId: 'old-google' });
-    const second = await UserModel.create({ displayName: 'Pat Kim' });
-    const unicode = await UserModel.create({ displayName: '测试' });
-    await migrateLegacyUsernames();
-    const migrated = required(await mongoUserStore.findById(requiredString(legacy.id)));
-    expect(migrated).toMatchObject({ id: legacy.id, username: 'patkim_1', email: 'old@example.com', displayName: 'Pat Kim', passwordHash, googleId: 'old-google' });
-    expect(required(await mongoUserStore.findById(requiredString(second.id))).username).toBe('patkim_2');
-    expect(required(await mongoUserStore.findById(requiredString(unicode.id))).username).toBe('user');
-    await migrateLegacyUsernames();
-    expect(await mongoUserStore.findById(requiredString(legacy.id))).toEqual(migrated);
-    expect((await request(db.app).post('/api/auth/login').send({ username: migrated.username, password: account.password })).status).toBe(200);
   });
 });

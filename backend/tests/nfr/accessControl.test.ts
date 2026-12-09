@@ -23,7 +23,7 @@ interface Protected { keys: string[]; method: Method; url: (ids: Ids) => string;
 // serves non-personal data, or is a rate-limited guest service.
 const PUBLIC_ROUTES = [
   'POST /register', 'POST /login', 'POST /google', 'POST /google/register', 'POST /google/link',
-  'GET /meta', 'GET /exchange', 'POST /imports/statement-preview',
+  'GET /meta', 'GET /exchange',
   'GET /invite/:token', 'GET /.well-known/assetlinks.json', 'GET /health',
 ];
 
