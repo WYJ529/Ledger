@@ -1,5 +1,5 @@
 import { CATEGORIES, CURRENCIES } from './domain';
-import type { DocumentFile } from './providerTypes';
+import type { DocumentFile } from './providers';
 
 const inputKeys = ['kind', 'amount', 'currency', 'date', 'merchant', 'category', 'notes'] as const;
 const receiptItemKeys = ['name', 'quantity', 'unitPrice'] as const;

@@ -1,6 +1,15 @@
 import { CURRENCIES, isSupportedCurrencyCode, minorUnitDigits } from '../currencies';
 import { MoneyInputError, parseMoney, formatMinorUnits } from '../money';
-import { LedgerValidationError } from './validationError';
+
+export class LedgerValidationError extends Error {
+  readonly issues: Record<string, string>;
+
+  constructor(issues: Record<string, string>) {
+    super(Object.values(issues).join(' '));
+    this.name = 'LedgerValidationError';
+    this.issues = issues;
+  }
+}
 
 export function currencyDecimals(currency: string): number {
   if (!isSupportedCurrencyCode(currency)) {

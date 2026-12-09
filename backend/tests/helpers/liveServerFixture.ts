@@ -5,7 +5,7 @@ import { Server as SocketServer } from 'socket.io';
 import type { Socket } from 'socket.io-client';
 import { createApp } from '../../src/app';
 import { GroupModel, ExpenseModel, GroupInvitationModel } from '../../src/groupStore';
-import { groupMembershipEvents, type GroupMembershipChange } from '../../src/groupMembershipEvents';
+import { groupMembershipEvents, type GroupMembershipChange } from '../../src/groupStore';
 import { attachSplitSessionLive } from '../../src/splitSessionLive';
 import { SplitSessionModel } from '../../src/splitSessionStore';
 import { startSession } from '../../src/session';

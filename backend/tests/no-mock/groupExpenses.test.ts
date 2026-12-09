@@ -1,11 +1,10 @@
 import { required, requiredString } from '../helpers/required';
 import request from 'supertest';
 import { createApp } from '../../src/app';
-import { ExpenseModel, GroupModel } from '../../src/groupStore';
+import { ExpenseModel, GroupModel, groupMembershipEvents } from '../../src/groupStore';
 import { mongoUserStore, mongoSessionStore, SessionModel, UserModel } from '../../src/userStore';
 import { useIsolatedMongo } from '../helpers/isolatedMongo';
 import { startSession } from '../../src/session';
-import { groupMembershipEvents } from '../../src/groupMembershipEvents';
 import { MAX_AMOUNT_MINOR } from '../../src/money';
 import { testsRejectInvalidSessions } from '../helpers/sessionRejection';
 import { operatorShapedIds } from '../helpers/operatorInput';

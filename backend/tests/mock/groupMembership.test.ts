@@ -1,6 +1,5 @@
 import request from 'supertest';
-import { GroupModel } from '../../src/groupStore';
-import { groupMembershipEvents } from '../../src/groupMembershipEvents';
+import { GroupModel, groupMembershipEvents } from '../../src/groupStore';
 import { databaseFailure, expectDatabaseError, useGroupApiFixture } from '../helpers/groupApiFixture';
 
 // Mocked component: the MongoDB group membership write (GroupModel.findOneAndUpdate) rejects or returns null.

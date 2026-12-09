@@ -1,5 +1,5 @@
 import { recognitionRequest } from './recognitionRequest';
-import { LedgerServiceError, RECOGNITION_TIMEOUT_MS, RECOGNITION_TIMED_OUT, type Fetch, type DocumentFile, type Extraction, type DocumentExtractor } from './providerTypes';
+import { LedgerServiceError, RECOGNITION_TIMEOUT_MS, RECOGNITION_TIMED_OUT, type Fetch, type DocumentFile, type Extraction, type DocumentExtractor } from './providers';
 import { object, readJson, isTimeout } from './providerUtils';
 import { recognitionResult } from './recognitionResult';
 

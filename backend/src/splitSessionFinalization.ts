@@ -1,6 +1,5 @@
 import { Types } from 'mongoose';
-import { publishGroupChange } from './groupMembershipEvents';
-import { ExpenseModel, expenseJson } from './groupStore';
+import { publishGroupChange, ExpenseModel, expenseJson } from './groupStore';
 import { MoneyInputError } from './money';
 import { publishSplitSessionUpdate, splitSessionJson } from './splitSessionEvents';
 import { proportionalShares } from './splitting';

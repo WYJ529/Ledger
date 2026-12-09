@@ -1,11 +1,9 @@
-import type { Server } from 'socket.io';
+import { type Server } from 'socket.io';
 import { Types } from 'mongoose';
-import { GroupModel } from './groupStore';
-import { findMemberGroup } from './groupAccess';
+import { GroupModel, findMemberGroup, groupMembershipEvents, type GroupMembershipChange, type GroupChange } from './groupStore';
 import { authenticateSession, bearerToken, isSessionToken, validSession } from './session';
 import { splitSessionEvents, type SplitSessionUpdate } from './splitSessions';
-import type { LiveSessionStore, UserStore } from './userStore';
-import { groupMembershipEvents, type GroupMembershipChange, type GroupChange } from './groupMembershipEvents';
+import { type LiveSessionStore, type UserStore } from './userStore';
 
 // The handshake sets both identity fields before a socket can subscribe.
 interface SubscribedSocket {

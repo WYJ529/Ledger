@@ -1,7 +1,6 @@
 import request from 'supertest';
-import { GroupInvitationModel, GroupModel } from '../../src/groupStore';
+import { GroupInvitationModel, GroupModel, groupMembershipEvents } from '../../src/groupStore';
 import { databaseFailure, expectDatabaseError, failNextFindOne, useGroupApiFixture } from '../helpers/groupApiFixture';
-import { groupMembershipEvents } from '../../src/groupMembershipEvents';
 
 // Mocked component: MongoDB group and invitation model calls are replaced with jest spies that reject or return null.
 const fixture = useGroupApiFixture();

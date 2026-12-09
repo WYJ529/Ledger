@@ -1,5 +1,5 @@
 import { isSupportedCurrencyCode } from '../currencies';
-import { LedgerServiceError, type DocumentFile } from './providerTypes';
+import { LedgerServiceError, type DocumentFile } from './providers';
 import { decodeDocument, documentFormats } from './documentEncoding';
 
 export function readDocument(body: unknown): { file: DocumentFile; currency: string } {

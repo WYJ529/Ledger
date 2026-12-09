@@ -1,17 +1,14 @@
-import { asyncHandler } from './asyncHandler';
 import { isRequestId } from './validation';
-import { publishGroupChange } from './groupMembershipEvents';
+import { publishGroupChange, ExpenseModel, GroupModel, expenseJson, importedByUser, requireGroupMember, type GroupLocals } from './groupStore';
 import { Router } from 'express';
 import { Types } from 'mongoose';
-import { ExpenseModel, GroupModel, expenseJson, importedByUser } from './groupStore';
 import { requireSession, type AuthenticatedLocals } from './session';
 import { splitBill, calculateMeal } from './splitting';
 import { parseMoney, MoneyInputError } from './money';
 import { minorUnitDigits } from './currencies';
-import type { UserStore, SessionStore } from './userStore';
+import { type UserStore, type SessionStore } from './userStore';
 import { groupManagementRouter, groupJson } from './groupManagement';
 import { entrySharingRouter } from './entrySharing';
-import { requireGroupMember, type GroupLocals } from './groupAccess';
 
 function expenseDescription(value: unknown): string {
   const description = typeof value === 'string' ? value.trim() : '';
@@ -66,17 +63,17 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   router.use(groupManagementRouter(users));
 
-  router.get('/', asyncHandler(async (_req, res) => {
+  router.get('/', async (_req, res) => {
     const { user } = res.locals as AuthenticatedLocals;
     const groups = await GroupModel.find({ memberIds: user.id, deletedAt: null }).sort({ createdAt: -1 }).lean();
     res.json({ groups: groups.map(groupJson) });
-  }));
+  });
 
   router.use('/:groupId', requireGroupMember);
 
   router.use(entrySharingRouter());
 
-  router.get('/:groupId/summary', asyncHandler(async (_req, res) => {
+  router.get('/:groupId/summary', async (_req, res) => {
     const { group, user } = res.locals as GroupLocals;
     const members = await Promise.all(group.memberIds.map(async id => {
       const user = await users.findById(id.toString());
@@ -110,9 +107,9 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
       }),
       recentLimit: 50,
     });
-  }));
+  });
 
-  router.post('/:groupId/expenses', asyncHandler(async (req, res) => {
+  router.post('/:groupId/expenses', async (req, res) => {
     const { group, user } = res.locals as GroupLocals;
     try {
       const body = req.body;
@@ -150,9 +147,9 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
       if (!(error instanceof MoneyInputError)) throw error;
       res.status(400).json({ error: error.message });
     }
-  }));
+  });
 
-  router.put('/:groupId/expenses/:expenseId', asyncHandler(async (req, res) => {
+  router.put('/:groupId/expenses/:expenseId', async (req, res) => {
     const { group, user } = res.locals as GroupLocals;
     const expenseId = req.params.expenseId;
     const existing = typeof expenseId === 'string' && /^[a-f\d]{24}$/i.test(expenseId)
@@ -192,8 +189,8 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
       if (!(error instanceof MoneyInputError)) throw error;
       res.status(400).json({ error: error.message });
     }
-  }));
-  router.delete('/:groupId/expenses/:expenseId', asyncHandler(async (req, res) => {
+  });
+  router.delete('/:groupId/expenses/:expenseId', async (req, res) => {
     const { group, user } = res.locals as GroupLocals;
     const expenseId = req.params.expenseId;
     const existing = typeof expenseId === 'string' && /^[a-f\d]{24}$/i.test(expenseId)
@@ -219,6 +216,6 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
     if (!removed) { res.status(409).json({ error: 'This expense changed. Review it before deleting.' }); return; }
     publishGroupChange(group._id.toString(), 'expense-deleted');
     res.status(204).end();
-  }));
+  });
   return router;
 }

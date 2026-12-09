@@ -1,7 +1,6 @@
-import { asyncHandler } from './asyncHandler';
 import { MAX_AMOUNT_MINOR, MoneyInputError } from './money';
 import { isRequestId } from './validation';
-import { findMemberGroup, requireGroupMember, type GroupLocals } from './groupAccess';
+import { findMemberGroup, requireGroupMember, type GroupLocals } from './groupStore';
 import { Router } from 'express';
 import { Types, trusted } from 'mongoose';
 import { ExpenseModel, expenseJson } from './groupStore';
@@ -86,7 +85,7 @@ export function createSplitSessionsRouter(users: UserStore, sessions: SessionSto
   router.use(requireSession(users, sessions));
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 
-  router.post('/groups/:groupId/split-sessions', requireGroupMember, asyncHandler(async (req, res) => {
+  router.post('/groups/:groupId/split-sessions', requireGroupMember, async (req, res) => {
     const { user, group } = res.locals as GroupLocals;
     if (group.ownerId.toString() !== user.id) { res.status(403).json({ error: 'Only the group owner can start a split session.' }); return; }
     const createRequestId: unknown = req.body?.requestId;
@@ -127,9 +126,9 @@ export function createSplitSessionsRouter(users: UserStore, sessions: SessionSto
       if (!(error instanceof MoneyInputError)) throw error;
       res.status(400).json({ error: error.message });
     }
-  }));
+  });
 
-  router.get('/groups/:groupId/snapshot', requireGroupMember, asyncHandler(async (_req, res) => {
+  router.get('/groups/:groupId/snapshot', requireGroupMember, async (_req, res) => {
     const { group } = res.locals as GroupLocals;
     // A persisted owner-authorized intent can be completed even if the initiating device
     // lost its pending key. No new operation is invented and claims remain fenced.
@@ -150,9 +149,9 @@ export function createSplitSessionsRouter(users: UserStore, sessions: SessionSto
       expenses: expenses.map(expenseJson),
       splitSessions: splitSessions.map(splitSessionJson),
     });
-  }));
+  });
 
-  router.post('/split-sessions/:sessionId/claims', asyncHandler(async (req, res) => {
+  router.post('/split-sessions/:sessionId/claims', async (req, res) => {
     const { user } = res.locals as AuthenticatedLocals;
     const authorized = await authorizedSplitSession(req.params.sessionId, user.id);
     if (!authorized) { res.status(404).json({ error: 'Split session not found.' }); return; }
@@ -167,9 +166,9 @@ export function createSplitSessionsRouter(users: UserStore, sessions: SessionSto
       }
       sendOperationError(res, error);
     }
-  }));
+  });
 
-  router.post('/split-sessions/:sessionId/finalize', asyncHandler(async (req, res) => {
+  router.post('/split-sessions/:sessionId/finalize', async (req, res) => {
     const { user } = res.locals as AuthenticatedLocals;
     const authorized = await authorizedSplitSession(req.params.sessionId, user.id);
     if (!authorized) { res.status(404).json({ error: 'Split session not found.' }); return; }
@@ -185,9 +184,9 @@ export function createSplitSessionsRouter(users: UserStore, sessions: SessionSto
       }
       sendOperationError(res, error);
     }
-  }));
+  });
 
-  router.get('/operations/:operationKey', asyncHandler(async (req, res) => {
+  router.get('/operations/:operationKey', async (req, res) => {
     const { user } = res.locals as AuthenticatedLocals;
     const operationKey = req.params.operationKey;
     if (!isRequestId(operationKey)) { res.status(404).json({ error: 'Operation not found.' }); return; }
@@ -204,6 +203,6 @@ export function createSplitSessionsRouter(users: UserStore, sessions: SessionSto
     const expenseId = operation.expenseId ?? (operation.state === 'pending' ? session.finalizedExpenseId : undefined);
     const expense = expenseId ? await ExpenseModel.findById(expenseId).lean() : null;
     res.json({ operation: operationJson(session, operation), ...(expense ? { expense: expenseJson(expense) } : {}) });
-  }));
+  });
   return router;
 }

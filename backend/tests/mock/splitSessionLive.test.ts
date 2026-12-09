@@ -1,6 +1,6 @@
 import { required } from '../helpers/required';
 import { GroupModel } from '../../src/groupStore';
-import type { GroupChange, GroupMembershipChange } from '../../src/groupMembershipEvents';
+import type { GroupChange, GroupMembershipChange } from '../../src/groupStore';
 import type { SplitSessionUpdate } from '../../src/splitSessions';
 import { mongoSessionStore } from '../../src/userStore';
 import { databaseFailure, failNextFindOne } from '../helpers/groupApiFixture';

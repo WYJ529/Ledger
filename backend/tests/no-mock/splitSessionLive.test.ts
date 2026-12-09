@@ -1,7 +1,7 @@
 import { required, requiredString } from '../helpers/required';
 import request from 'supertest';
 import { GroupModel, ExpenseModel } from '../../src/groupStore';
-import { type GroupMembershipChange, type GroupChange } from '../../src/groupMembershipEvents';
+import { type GroupMembershipChange, type GroupChange } from '../../src/groupStore';
 import { SplitSessionModel } from '../../src/splitSessionStore';
 import { splitSessionEvents, type SplitSessionUpdate } from '../../src/splitSessions';
 import { hashToken } from '../../src/session';

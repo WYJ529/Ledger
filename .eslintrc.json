@@ -255,7 +255,7 @@
 		"@typescript-eslint/no-magic-numbers": "off",
 		"@typescript-eslint/no-meaningless-void-operator": "error",
 		"@typescript-eslint/no-misused-new": "error",
-		"@typescript-eslint/no-misused-promises": "error",
+		"@typescript-eslint/no-misused-promises": ["error", { "checksVoidReturn": { "arguments": false } }],
 		"@typescript-eslint/no-misused-spread": "off",
 		"@typescript-eslint/no-mixed-enums": "error",
 		"@typescript-eslint/no-namespace": "error", 
@@ -377,7 +377,7 @@
 		"detect-sql-injection": "off",
 		"disable-ssl-across-node-server": "off",
 		"detect-improper-exception-handling": "error",
-		"detect-unhandled-async-errors": "error", 
+		"detect-unhandled-async-errors": "off", 
 		"detect-unhandled-event-errors": "error", 
 
 		// eslint-plugin

@@ -1,6 +1,5 @@
 import request from 'supertest';
-import { LedgerSaveModel } from '../../src/ledgerSaveStore';
-import { mongoLedgerSaveStore } from '../../src/mongoLedgerSaveStore';
+import { LedgerSaveModel, mongoLedgerSaveStore } from '../../src/ledgerSaveStore';
 import { UserModel } from '../../src/userStore';
 import { requiredString } from '../helpers/required';
 import { otherAccount, saveBody, savedSlots, useLedgerSaveFixture } from '../helpers/ledgerSaveFixture';
