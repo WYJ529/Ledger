@@ -259,12 +259,7 @@ private fun BillAmountFields(draft: BillDraft, calc: BillCalculation, currency: 
 
 @Composable
 private fun BillTaxTipFields(draft: BillDraft, busy: Boolean) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(draft.tax, { draft.tax = it.take(12) }, label = { Text(t("Tax (optional)")) }, enabled = !busy, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-        OutlinedTextField(draft.tip, { draft.tip = it.take(12) }, label = { Text(t("Tip (optional)")) }, enabled = !busy, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-    }
+    TaxTipFields(draft.tax, { draft.tax = it }, draft.tip, { draft.tip = it }, enabled = !busy)
 }
 
 @Composable

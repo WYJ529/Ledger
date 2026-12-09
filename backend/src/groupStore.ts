@@ -136,3 +136,18 @@ export const requireGroupMember: RequestHandler = async (req, res, next) => {
   res.locals.group = group;
   next();
 };
+
+export async function findActiveExpense(groupId: Types.ObjectId, expenseId: unknown) {
+  if (typeof expenseId !== 'string' || !/^[a-f\d]{24}$/i.test(expenseId)) return null;
+  return ExpenseModel.findOne().setOptions({ sanitizeFilter: true })
+    .where('_id').equals(new Types.ObjectId(expenseId))
+    .where('deletedAt').equals(null)
+    .where('groupId').equals(new Types.ObjectId(groupId.toHexString())).lean();
+}
+
+export async function findExpenseByRequest(groupId: Types.ObjectId, createdBy: string, requestId: string) {
+  return ExpenseModel.findOne().setOptions({ sanitizeFilter: true })
+    .where('groupId').equals(new Types.ObjectId(groupId.toHexString()))
+    .where('createdBy').equals(new Types.ObjectId(createdBy))
+    .where('requestId').equals(requestId).lean();
+}

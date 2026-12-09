@@ -5,7 +5,7 @@ import { isSupportedCurrencyCode } from './currencies';
 import { Router } from 'express';
 import { Types, trusted } from 'mongoose';
 import { hashToken, type AuthenticatedLocals } from './session';
-import { type UserStore } from './userStore';
+import { isDuplicateKey, type UserStore } from './userStore';
 import sanitizeHtml from 'escape-html';
 
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -74,7 +74,7 @@ export function groupManagementRouter(users: UserStore): Router {
       group = await GroupModel.create({ name, description: description.trim(), currency,
         ownerId: user.id, memberIds: [user.id], createRequestId: requestId });
     } catch (error) {
-      if ((error as { code?: number }).code !== 11000) throw error;
+      if (!isDuplicateKey(error)) throw error;
       group = await GroupModel.findOne().setOptions({ sanitizeFilter: true })
         .where('ownerId').equals(user.id)
         .where('createRequestId').equals(requestId);

@@ -260,28 +260,21 @@ internal fun GroupDialogs(state: GroupScreenState, actions: GroupActions, sessio
 
 @Composable
 private fun DeleteExpenseDialog(state: GroupScreenState, bill: GroupBill, currency: String, onConfirm: () -> Unit) {
-    AlertDialog(onDismissRequest = { if (!state.request.working) state.deleteBillId = null }, title = { Text(t("Delete expense?")) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(tf("Delete \"%1\$s\" (%2\$s) for all members? This cannot be undone.", bill.description, Money.display(bill.amountCents, currency)))
-            state.request.error?.let { Text(t(it), color = MaterialTheme.colorScheme.error) }
-        }
-    }, confirmButton = {
-        BarButton(enabled = !state.request.working, onClick = onConfirm) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) }
-    }, dismissButton = {
-        BarButton(enabled = !state.request.working, onClick = { state.deleteBillId = null; state.request.error = null }) { Text(t("Cancel")) }
-    })
+    ConfirmDialog(
+        title = t("Delete expense?"),
+        text = tf("Delete \"%1\$s\" (%2\$s) for all members? This cannot be undone.", bill.description, Money.display(bill.amountCents, currency)),
+        confirmLabel = t("Delete"), onConfirm = onConfirm,
+        onDismiss = { state.deleteBillId = null; state.request.error = null },
+        working = state.request.working, error = state.request.error, destructive = true,
+    )
 }
 
 @Composable
 private fun RenameGroupDialog(state: GroupScreenState, onConfirm: () -> Unit) {
-    AlertDialog(onDismissRequest = { if (!state.request.working) state.renameOpen = false }, title = { Text(t("Rename group")) }, text = {
-        Column {
-            OutlinedTextField(state.renameText, { state.renameText = it.take(60) }, label = { Text(t("Group name *")) }, enabled = !state.request.working)
-            state.request.error?.let { Text(t(it), color = MaterialTheme.colorScheme.error) }
-        }
-    }, confirmButton = {
-        BarButton(enabled = !state.request.working && state.renameText.trim().isNotEmpty(), onClick = onConfirm) { Text(t("Save name")) }
-    }, dismissButton = {
-        BarButton(enabled = !state.request.working, onClick = { state.renameOpen = false }) { Text(t("Cancel")) }
-    })
+    TextInputDialog(
+        title = t("Rename group"), label = t("Group name *"),
+        value = state.renameText, onValueChange = { state.renameText = it.take(60) },
+        confirmLabel = t("Save name"), onConfirm = onConfirm, onDismiss = { state.renameOpen = false },
+        confirmEnabled = state.renameText.trim().isNotEmpty(), working = state.request.working, error = state.request.error,
+    )
 }

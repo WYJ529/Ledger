@@ -157,14 +157,8 @@ internal fun SplitReceiptForm(
 
 @Composable
 private fun SplitReceiptExtras(form: GroupSplitForm, enabled: Boolean) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(form.tax, { form.tax = it.take(12); form.reviewed = false }, label = { Text(t("Tax (optional)")) },
-            isError = form.taxCents == null, enabled = enabled, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-        OutlinedTextField(form.tip, { form.tip = it.take(12); form.reviewed = false }, label = { Text(t("Tip (optional)")) },
-            isError = form.tipCents == null, enabled = enabled, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-    }
+    TaxTipFields(form.tax, { form.tax = it; form.reviewed = false }, form.tip, { form.tip = it; form.reviewed = false },
+        enabled = enabled, taxError = form.taxCents == null, tipError = form.tipCents == null)
 }
 
 @Composable

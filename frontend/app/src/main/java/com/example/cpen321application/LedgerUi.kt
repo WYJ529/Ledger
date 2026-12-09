@@ -3,6 +3,7 @@ package com.example.cpen321application
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,12 +14,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 // Shared controls in the style of the ESP32 monitor client: flat fills, small corners and a
 // thick ink outline. Every button is a bordered bar; there are no bare text buttons.
@@ -43,6 +49,96 @@ internal fun ErrorDialog(message: String, onDismiss: () -> Unit) {
         text = { Text(t(message)) },
         confirmButton = { BarButton(onClick = onDismiss) { Text(t("OK")) } })
 }
+
+@Composable
+internal fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    dismissLabel: String = t("Cancel"),
+    working: Boolean = false,
+    error: String? = null,
+    destructive: Boolean = false,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!working) onDismiss() },
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text)
+                if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(t(it), color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            BarButton(enabled = !working, onClick = onConfirm) {
+                if (destructive) Text(confirmLabel, color = MaterialTheme.colorScheme.error) else Text(confirmLabel)
+            }
+        },
+        dismissButton = { BarButton(enabled = !working, onClick = onDismiss) { Text(dismissLabel) } },
+    )
+}
+
+@Composable
+internal fun TextInputDialog(
+    title: String,
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    confirmEnabled: Boolean = true,
+    working: Boolean = false,
+    isError: Boolean = false,
+    supportingText: String? = null,
+    error: String? = null,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!working) onDismiss() },
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = value, onValueChange = onValueChange, label = { Text(label) }, singleLine = true,
+                    isError = isError, supportingText = supportingText?.let { { Text(it) } }, enabled = !working,
+                )
+                error?.let { Text(t(it), color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = { BarButton(enabled = !working && confirmEnabled, onClick = onConfirm) { Text(confirmLabel) } },
+        dismissButton = { BarButton(enabled = !working, onClick = onDismiss) { Text(t("Cancel")) } },
+    )
+}
+
+@Composable
+internal fun TaxTipFields(
+    tax: String,
+    onTaxChange: (String) -> Unit,
+    tip: String,
+    onTipChange: (String) -> Unit,
+    enabled: Boolean,
+    taxError: Boolean = false,
+    tipError: Boolean = false,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(tax, { onTaxChange(it.take(12)) }, label = { Text(t("Tax (optional)")) },
+            isError = taxError, enabled = enabled, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+        OutlinedTextField(tip, { onTipChange(it.take(12)) }, label = { Text(t("Tip (optional)")) },
+            isError = tipError, enabled = enabled, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+    }
+}
+
+internal fun formatLocalizedDateTime(iso: String?, zone: ZoneId = ZoneId.systemDefault()): String? = try {
+    iso?.let {
+        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+            .withLocale(L10n.locale).withZone(zone).format(Instant.parse(it))
+    }
+} catch (_: Exception) { null }
 
 @Composable
 internal fun inkBorder(enabled: Boolean = true): BorderStroke =

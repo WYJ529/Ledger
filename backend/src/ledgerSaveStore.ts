@@ -1,5 +1,6 @@
 import mongoose, { Schema, model, type Types } from 'mongoose';
 import { CURRENCIES, type Currency } from './currencies';
+import { isDuplicateKey } from './userStore';
 
 export const LEDGER_SAVE_SLOTS = [1, 2, 3] as const;
 
@@ -56,7 +57,6 @@ export type LedgerSaveDocument = Omit<LedgerSave, 'records'> & {
 };
 
 export const SUMMARY_FIELDS = 'name slot revision savedAt deviceName baseCurrency recordCount';
-const DUPLICATE_KEY = 11000;
 
 export function summary(doc: LedgerSaveDocument): LedgerSaveSummary {
   return { name: doc.name ?? '', slot: doc.slot, revision: doc.revision, savedAt: doc.savedAt, deviceName: doc.deviceName,
@@ -73,7 +73,7 @@ export async function createSlot(userId: string, slot: number, fields: object): 
     const created = await LedgerSaveModel.create({ userId, slot, revision: 1, ...fields });
     return summary(created.toObject<LedgerSaveDocument>());
   } catch (error) {
-    if ((error as { code?: number }).code === DUPLICATE_KEY) throw new LedgerSaveConflictError();
+    if (isDuplicateKey(error)) throw new LedgerSaveConflictError();
     throw error;
   }
 }

@@ -1,21 +1,20 @@
 import { CATEGORIES, CURRENCIES } from './domain';
 import type { DocumentFile } from './providers';
 
+const stringProps = (keys: readonly string[], extra: Record<string, object> = {}) =>
+  Object.assign(Object.fromEntries(keys.map(key => [key, { type: 'string' }])), extra);
+
 const inputKeys = ['kind', 'amount', 'currency', 'date', 'merchant', 'category', 'notes'] as const;
 const receiptItemKeys = ['name', 'quantity', 'unitPrice'] as const;
 const receiptKeys = ['subtotal', 'tax', 'tip'] as const;
 const receiptSchema = {
   type: 'object', additionalProperties: false, required: [...receiptKeys, 'items'],
-  properties: {
-    subtotal: { type: 'string' }, tax: { type: 'string' }, tip: { type: 'string' },
+  properties: stringProps(receiptKeys, {
     items: {
       type: 'array', maxItems: 100,
-      items: {
-        type: 'object', additionalProperties: false, required: [...receiptItemKeys],
-        properties: { name: { type: 'string' }, quantity: { type: 'string' }, unitPrice: { type: 'string' } },
-      },
+      items: { type: 'object', additionalProperties: false, required: [...receiptItemKeys], properties: stringProps(receiptItemKeys) },
     },
-  },
+  }),
 };
 const schema = {
   type: 'object', additionalProperties: false, required: ['transactions', 'warnings', 'receipt'],
@@ -25,12 +24,11 @@ const schema = {
       type: 'array', maxItems: 200,
       items: {
         type: 'object', additionalProperties: false, required: [...inputKeys, 'warnings'],
-        properties: {
+        properties: stringProps(inputKeys, {
           kind: { type: 'string', enum: ['expense', 'income', ''] },
-          amount: { type: 'string' }, currency: { type: 'string' }, date: { type: 'string' },
-          merchant: { type: 'string' }, category: { type: 'string', enum: [...CATEGORIES] }, notes: { type: 'string' },
+          category: { type: 'string', enum: [...CATEGORIES] },
           warnings: { type: 'array', items: { type: 'string' } },
-        },
+        }),
       },
     },
     warnings: { type: 'array', items: { type: 'string' } },

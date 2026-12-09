@@ -38,8 +38,7 @@ internal fun AccountScreen(session: Session, onAccountUpdated: (Account) -> Unit
     var page by rememberSaveable(session.account.id) { mutableStateOf(AccountPage.Home) }
     var loggingOut by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable(session.account.id) { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
-    var deleteError by remember { mutableStateOf<String?>(null) }
+    val deleteRequest = remember(session.account.id) { RequestState() }
     var confirmLogout by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val preferences = remember(session.account.id) { AccountPreferences(context, session.account.id) }
@@ -60,22 +59,15 @@ internal fun AccountScreen(session: Session, onAccountUpdated: (Account) -> Unit
     }
 
     fun deleteAccount() {
-        if (deleting) return
-        deleting = true
         scope.launch {
-            try {
-                handleRequestFailures({ error ->
-                    if (error is ApiException && error.status == 401) onSessionExpired()
-                    else deleteError = error.message ?: "Something went wrong. Please try again."
-                }) {
-                    // Finish recording the server acknowledgement even if the activity rotates.
-                    withContext(Dispatchers.IO + NonCancellable) {
-                        AccountApi.deleteAccount(session.token)
-                        SessionStorage(context).markAccountDeleted(session.account.id)
-                    }
+            deleteRequest.run(onExpired = onSessionExpired, onFailure = {
+                deleteRequest.error = it.message ?: "Something went wrong. Please try again."
+            }) {
+                // Finish recording the server acknowledgement even if the activity rotates.
+                withContext(Dispatchers.IO + NonCancellable) {
+                    AccountApi.deleteAccount(session.token)
+                    SessionStorage(context).markAccountDeleted(session.account.id)
                 }
-            } finally {
-                deleting = false
             }
         }
     }
@@ -106,7 +98,7 @@ internal fun AccountScreen(session: Session, onAccountUpdated: (Account) -> Unit
                 if (cloudSaves?.askLogout(localRecordCount) { logOut() } != true) confirmLogout = true
             }, modifier = Modifier.fillMaxWidth().testTag("log-out"),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(t("Log out")) }
-            BarButton(onClick = { deleteError = null; confirmDelete = true }, enabled = !loggingOut,
+            BarButton(onClick = { deleteRequest.error = null; confirmDelete = true }, enabled = !loggingOut,
                 modifier = Modifier.fillMaxWidth().testTag("delete-account")) {
                 Text(t("Delete account"), color = MaterialTheme.colorScheme.error)
             }
@@ -116,37 +108,12 @@ internal fun AccountScreen(session: Session, onAccountUpdated: (Account) -> Unit
         AccountPage.CloudSaves -> if (cloudSaves != null) CloudSavesPage(cloudSaves, session)
         AccountPage.Settings -> Unit
     }
-    if (confirmDelete) DeleteAccountDialog(deleting, deleteError, onDismiss = { confirmDelete = false }, onConfirm = ::deleteAccount)
-    if (confirmLogout) LogoutDialog(onDismiss = { confirmLogout = false }, onConfirm = { confirmLogout = false; logOut() })
-}
-
-@Composable
-private fun DeleteAccountDialog(deleting: Boolean, deleteError: String?, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = { if (!deleting) onDismiss() },
-        title = { Text(t("Delete account?")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(t("This permanently deletes your account, cloud saves and all transactions on this device. Groups you own pass to the next member or are deleted if empty. Shared bills stay with remaining members. You cannot undo this."))
-                if (deleting) LinearProgressIndicator(Modifier.fillMaxWidth())
-                deleteError?.let { Text(t(it), color = MaterialTheme.colorScheme.error) }
-            }
-        },
-        confirmButton = {
-            BarButton(enabled = !deleting, onClick = onConfirm) {
-                Text(t("Delete account"), color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = { BarButton(enabled = !deleting, onClick = { onDismiss() }) { Text(t("Cancel")) } },
-    )
-}
-
-@Composable
-private fun LogoutDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(t("Log out?")) },
-        text = { Text(t("You can keep using My Expenses. Sign in again to access Group and Me.")) },
-        confirmButton = { BarButton(onClick = onConfirm) { Text(t("Log out")) } },
-        dismissButton = { BarButton(onClick = onDismiss) { Text(t("Cancel")) } })
+    if (confirmDelete) ConfirmDialog(t("Delete account?"),
+        t("This permanently deletes your account, cloud saves and all transactions on this device. Groups you own pass to the next member or are deleted if empty. Shared bills stay with remaining members. You cannot undo this."),
+        t("Delete account"), ::deleteAccount, { confirmDelete = false }, working = deleteRequest.working, error = deleteRequest.error, destructive = true)
+    if (confirmLogout) ConfirmDialog(t("Log out?"),
+        t("You can keep using My Expenses. Sign in again to access Group and Me."),
+        t("Log out"), { confirmLogout = false; logOut() }, { confirmLogout = false })
 }
 
 internal enum class GuestPage { Home, SignIn, SignUp, Contact }

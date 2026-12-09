@@ -83,7 +83,6 @@ async function authorizedSplitSession(sessionId: unknown, userId: string) {
 export function createSplitSessionsRouter(users: UserStore, sessions: SessionStore): Router {
   const router = Router();
   router.use(requireSession(users, sessions));
-  router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 
   router.post('/groups/:groupId/split-sessions', requireGroupMember, async (req, res) => {
     const { user, group } = res.locals as GroupLocals;

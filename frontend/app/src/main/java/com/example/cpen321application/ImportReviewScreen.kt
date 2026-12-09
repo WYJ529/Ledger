@@ -66,12 +66,10 @@ private fun ExtractedRowsHeader(model: LedgerViewModel) {
 
 @Composable
 private fun DiscardReviewDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onKeep,
-        title = { Text(t("Discard this review?")) },
-        text = { Text(t("The reviewed transactions have not been saved. Starting a different import will discard these rows and your edits.")) },
-        confirmButton = { BarButton(onClick = onDiscard) { Text(t("Discard review")) } },
-        dismissButton = { BarButton(onClick = onKeep) { Text(t("Keep reviewing")) } },
+    ConfirmDialog(
+        title = t("Discard this review?"),
+        text = t("The reviewed transactions have not been saved. Starting a different import will discard these rows and your edits."),
+        confirmLabel = t("Discard review"), onConfirm = onDiscard, onDismiss = onKeep, dismissLabel = t("Keep reviewing"),
     )
 }
 

@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URISyntaxException
@@ -79,4 +80,16 @@ private fun InputStream.readBody(limit: Int?, truncate: Boolean): String {
         output.write(buffer, 0, read)
     }
     return output.toString("UTF-8")
+}
+
+internal fun InputStream.copyBounded(output: OutputStream, maxBytes: Long, tooLargeMessage: String) {
+    val buffer = ByteArray(8192)
+    var total = 0L
+    while (true) {
+        val count = read(buffer)
+        if (count < 0) break
+        total += count
+        require(total <= maxBytes) { tooLargeMessage }
+        output.write(buffer, 0, count)
+    }
 }

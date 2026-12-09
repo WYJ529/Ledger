@@ -1,11 +1,10 @@
-import { Router, type Response } from 'express';
+import { Router } from 'express';
 import { isSupportedCurrencyCode } from './currencies';
 import { convertMinor, LedgerValidationError, validateInput } from './ledger/domain';
 import {
-  LEDGER_SAVE_SLOTS, LedgerSaveConflictError,
+  LEDGER_SAVE_SLOTS, mongoLedgerSaveStore,
   type LedgerSaveContent, type LedgerSaveRecord, type LedgerSaveStore, type LedgerSaveSummary,
 } from './ledgerSaveStore';
-import { mongoLedgerSaveStore } from './ledgerSaveStore';
 import { requireSession, type AuthenticatedLocals } from './session';
 import type { SessionStore, UserStore } from './userStore';
 
@@ -100,14 +99,10 @@ function summaryJson(save: LedgerSaveSummary) {
     baseCurrency: save.baseCurrency, recordCount: save.recordCount };
 }
 
-function conflict(res: Response) {
-  res.status(409).json({ error: 'This save slot changed on another device. Review the save slots and try again.' });
-}
-
 /** Three manual cloud save slots per account; each slot holds one complete ledger snapshot. */
 export function ledgerSavesRouter(users: UserStore, sessions: SessionStore, store: LedgerSaveStore = mongoLedgerSaveStore): Router {
   const router = Router();
-  router.use(requireSession(users, sessions), (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+  router.use(requireSession(users, sessions));
   router.get('/', async (_req, res) => {
     const { user } = res.locals as AuthenticatedLocals;
     res.json({ slots: (await store.list(user.id)).map(summaryJson) });
@@ -130,11 +125,7 @@ export function ledgerSavesRouter(users: UserStore, sessions: SessionStore, stor
       res.status(400).json({ error: error.message }); return;
     }
     const { user } = res.locals as AuthenticatedLocals;
-    try { res.json({ save: summaryJson(await store.put(user.id, slot, input.content, input.replaces)) }); }
-    catch (error) {
-      if (!(error instanceof LedgerSaveConflictError)) throw error;
-      conflict(res);
-    }
+    res.json({ save: summaryJson(await store.put(user.id, slot, input.content, input.replaces)) });
   });
   router.patch('/:slot', async (req, res) => {
     const slot = slotParam(req.params.slot);
@@ -143,21 +134,16 @@ export function ledgerSavesRouter(users: UserStore, sessions: SessionStore, stor
     if (name === null) { res.status(400).json({ error: INVALID_SAVE_NAME }); return; }
     if (slot === null || !Number.isSafeInteger(revision) || (revision as number) < 1) { res.status(400).json({ error: 'Choose a save slot and its current revision.' }); return; }
     const { user } = res.locals as AuthenticatedLocals;
-    try {
-      if (!store.rename) throw new Error('Save renaming is unavailable.');
-      res.json({ save: summaryJson(await store.rename(user.id, slot, name, revision as number)) });
-    } catch (error) { if (!(error instanceof LedgerSaveConflictError)) throw error; conflict(res); }
+    if (!store.rename) throw new Error('Save renaming is unavailable.');
+    res.json({ save: summaryJson(await store.rename(user.id, slot, name, revision as number)) });
   });
   router.delete('/:slot', async (req, res) => {
     const slot = slotParam(req.params.slot);
     const revision = typeof req.query.revision === 'string' && /^\d{1,15}$/.test(req.query.revision) ? Number(req.query.revision) : 0;
     if (slot === null || revision < 1) { res.status(400).json({ error: 'Choose a save slot and the save to delete.' }); return; }
     const { user } = res.locals as AuthenticatedLocals;
-    try { await store.delete(user.id, slot, revision); res.status(204).end(); }
-    catch (error) {
-      if (!(error instanceof LedgerSaveConflictError)) throw error;
-      conflict(res);
-    }
+    await store.delete(user.id, slot, revision);
+    res.status(204).end();
   });
   return router;
 }

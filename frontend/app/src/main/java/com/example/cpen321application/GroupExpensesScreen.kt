@@ -74,10 +74,7 @@ internal fun BillCard(bill: GroupBill, summary: GroupExpenseSummary, onEdit: (()
                 else -> bill.splitMode
             }
             Text(tf("Paid by %1\$s · %2\$s", name(bill.paidBy), splitLabel))
-            val date = runCatching {
-                DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(L10n.locale).withZone(ZoneId.systemDefault()).format(Instant.parse(bill.createdAt))
-            }.getOrDefault(bill.createdAt)
-            Text(date, style = MaterialTheme.typography.bodySmall)
+            Text(formatLocalizedDateTime(bill.createdAt) ?: bill.createdAt, style = MaterialTheme.typography.bodySmall)
             bill.personalInput?.let { input ->
                 Text("${input.date} · ${t(input.category)}", style = MaterialTheme.typography.bodySmall)
                 if (expanded && input.notes.isNotBlank()) Text(input.notes)

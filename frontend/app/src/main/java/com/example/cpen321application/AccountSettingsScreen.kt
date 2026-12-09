@@ -130,15 +130,10 @@ internal fun AccountSettingsScreen(session: Session, onSaved: (Account) -> Unit,
     PrimaryBarButton(onClick = { save() }, enabled = !request.working && change.dirty, modifier = Modifier.fillMaxWidth().testTag("save-account")) {
         Text(if (request.working) t("Saving…") else t("Save changes"))
     }
-    if (confirmDiscard) DiscardAccountChangesDialog(onBack, onKeepEditing = { confirmDiscard = false })
-}
-
-@Composable
-private fun DiscardAccountChangesDialog(onDiscard: () -> Unit, onKeepEditing: () -> Unit) {
-    AlertDialog(onDismissRequest = onKeepEditing, title = { Text(t("Discard changes?")) },
-        text = { Text(t("Your account changes have not been saved.")) },
-        confirmButton = { BarButton(onClick = onDiscard) { Text(t("Discard")) } },
-        dismissButton = { BarButton(onClick = onKeepEditing) { Text(t("Keep editing")) } })
+    if (confirmDiscard) ConfirmDialog(
+        title = t("Discard changes?"), text = t("Your account changes have not been saved."),
+        confirmLabel = t("Discard"), onConfirm = onBack, onDismiss = { confirmDiscard = false }, dismissLabel = t("Keep editing"),
+    )
 }
 
 @Composable

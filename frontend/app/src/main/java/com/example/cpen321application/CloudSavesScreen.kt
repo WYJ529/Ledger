@@ -65,10 +65,8 @@ private fun CloudSaveCard(number: Int, save: CloudSaveSlot?, enabled: Boolean,
     }
 }
 
-private fun formatSaveTime(iso: String, zone: String): String = try {
-    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(L10n.locale)
-        .format(Instant.parse(iso).atZone(ZoneId.of(zone)))
-} catch (_: Exception) { t("Unknown") }
+private fun formatSaveTime(iso: String, zone: String): String =
+    formatLocalizedDateTime(iso, ZoneId.of(zone)) ?: t("Unknown")
 
 /** One button of a cloud save confirmation; [label] is already translated. */
 private data class CloudSaveAction(val label: String, val tag: String, val danger: Boolean = false, val onClick: () -> Unit)
@@ -89,15 +87,14 @@ internal fun CloudSaveDialogs(cloud: CloudSaves, session: Session?, localCount: 
             val number = (current as? CloudSaveDialog.NameSave)?.slot ?: existing!!.slot
             var name by rememberSaveable(current) { mutableStateOf(existing?.let(::cloudSaveTitle) ?: tf("Save %1\$d", number)) }
             val validName = name.trim().length in 1..40
-            AlertDialog(onDismissRequest = cloud::dismiss, title = { Text(t(if (current is CloudSaveDialog.Rename) "Rename save" else "Name this save")) },
-                text = { OutlinedTextField(name, { name = it }, label = { Text(t("Save name")) }, singleLine = true,
-                    isError = !validName, supportingText = {
-                        if (!validName) Text(t("Enter a save name of 1–40 characters."))
-                    }, enabled = !cloud.working) },
-                confirmButton = { BarButton(enabled = !cloud.working && validName, onClick = {
-                    run { if (current is CloudSaveDialog.Rename) rename(token, name) else confirmName(token, name) }
-                }) { Text(t("Save")) } },
-                dismissButton = { BarButton(enabled = !cloud.working, onClick = cloud::dismiss) { Text(t("Cancel")) } })
+            TextInputDialog(
+                title = t(if (current is CloudSaveDialog.Rename) "Rename save" else "Name this save"),
+                label = t("Save name"), value = name, onValueChange = { name = it },
+                confirmLabel = t("Save"),
+                onConfirm = { run { if (current is CloudSaveDialog.Rename) rename(token, name) else confirmName(token, name) } },
+                onDismiss = cloud::dismiss, confirmEnabled = validName, working = cloud.working,
+                isError = !validName, supportingText = if (!validName) t("Enter a save name of 1–40 characters.") else null,
+            )
         }
         is CloudSaveDialog.PickSaveSlot -> SlotPicker(cloud, if (current.goal == CloudSaveGoal.BeforeLogout) t("Save before logging out") else t("Choose a save slot"),
             tf("The %1\$d transactions on this device will be saved. They also stay on this device.", localCount),
