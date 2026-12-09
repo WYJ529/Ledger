@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { testDatabase } from './isolatedMongo';
-import { requiredString } from './required';
+import { requiredString } from './testUtils';
 import type { Response } from 'supertest';
 import { createApp } from '../../src/app';
 import { ExpenseModel, GroupInvitationModel, GroupModel } from '../../src/groupStore';

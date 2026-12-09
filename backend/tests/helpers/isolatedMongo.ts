@@ -1,6 +1,6 @@
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { connectDatabase, disconnectDatabase } from '../../src/userStore';
-import { requiredString } from './required';
+import { requiredString } from './testUtils';
 
 interface Clearable { deleteMany: (filter: object) => PromiseLike<unknown> }
 

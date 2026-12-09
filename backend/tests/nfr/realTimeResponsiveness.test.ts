@@ -1,4 +1,4 @@
-import { required } from '../helpers/required';
+import { required } from '../helpers/testUtils';
 import { performance } from 'node:perf_hooks';
 import request from 'supertest';
 import type { Socket } from 'socket.io-client';
@@ -105,10 +105,6 @@ describe('NFR-2 Real-Time Responsiveness', () => {
     expect(percentile(latencies, 0.95)).toBeLessThanOrEqual(DELIVERY_TARGET_MS);
   }, 180000);
 
-  // Input: after 200 claims, all 100 members request the group snapshot at the same moment, as after a shared network drop
-  // Expected status code: 200 for every request
-  // Expected behavior: each snapshot shows the latest version of the split session
-  // Expected output: at least 95% of snapshots return within 2 seconds, so the app's 3-second poll meets the 5-second recovery target
   test('Every member recovers the current state within the recovery budget at full load', async () => {
     for (let step = 0; step < UNITS; step += 1) await change(step);
     const timings = await Promise.all(members.map(async member => {
