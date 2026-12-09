@@ -11,7 +11,7 @@ internal data class SplitItemUnit(
     val ownerId: String?,
 )
 
-/** Authoritative session state returned by the Feature 3 REST API. */
+/** Authoritative session state returned by the Let's Go Dutch REST API. */
 internal data class GroupSplitSession(
     val id: String,
     val groupId: String,
@@ -36,19 +36,25 @@ internal data class GroupSplitSnapshot(
     val splitSessions: List<GroupSplitSession>,
 )
 
-internal data class SplitOperation(
-    val operationKey: String,
-    val sessionId: String,
-    val groupId: String,
-    val type: String,
-    val version: Int,
-    val sequence: Long,
-    val state: String,
-)
+internal data class SplitStartInput(
+    val description: String,
+    val paidBy: String,
+    val units: List<SplitItemUnit>,
+    val taxCents: Long = 0,
+    val tipCents: Long = 0,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("description", description)
+        .put("paidBy", paidBy)
+        .put("taxCents", taxCents)
+        .put("tipCents", tipCents)
+        .put("units", JSONArray(units.map { unit ->
+            JSONObject().put("unitId", unit.unitId).put("description", unit.description).put("amountCents", unit.amountCents)
+        }))
+}
 
 /**
- * REST client for Let's Go Dutch. The backend validates the caller and group membership.
- * Mutations remain HTTP requests; authenticated Socket.IO only delivers committed state.
+ * REST client for Let's Go Dutch. Mutations are HTTP requests; Socket.IO delivers committed updates.
  */
 internal object GroupLiveSplitApi {
     fun snapshot(token: String, groupId: String): GroupSplitSnapshot {
@@ -60,7 +66,7 @@ internal object GroupLiveSplitApi {
         )
     }
 
-    fun start(token: String, groupId: String, start: SavedSplitStart, requestId: String): GroupSplitSession {
+    fun start(token: String, groupId: String, start: SplitStartInput, requestId: String): GroupSplitSession {
         val units = start.units
         require(units.isNotEmpty()) { "Add at least one receipt item unit." }
         val amountCents = units.sumOf { it.amountCents } + start.taxCents + start.tipCents
@@ -69,42 +75,15 @@ internal object GroupLiveSplitApi {
             .getJSONObject("session"))
     }
 
-    fun claim(
-        token: String,
-        sessionId: String,
-        unitId: String,
-        action: String,
-        version: Int,
-        operationKey: String,
-    ): GroupSplitSession {
-        val body = JSONObject()
-            .put("unitId", unitId)
-            .put("action", action)
-            .put("version", version)
-            .put("operationKey", operationKey)
+    fun claim(token: String, sessionId: String, unitId: String, action: String): GroupSplitSession {
+        val body = JSONObject().put("unitId", unitId).put("action", action)
         return parseSession(AccountApi.request("POST", "/api/split-sessions/$sessionId/claims", body, token)
             .getJSONObject("session"))
     }
 
-    fun finalize(token: String, sessionId: String, version: Int, operationKey: String): GroupSplitSession {
-        val body = JSONObject().put("version", version).put("operationKey", operationKey)
-        return parseSession(AccountApi.request("POST", "/api/split-sessions/$sessionId/finalize", body, token)
+    fun finalize(token: String, sessionId: String): GroupSplitSession =
+        parseSession(AccountApi.request("POST", "/api/split-sessions/$sessionId/finalize", JSONObject(), token)
             .getJSONObject("session"))
-    }
-
-    fun operation(token: String, operationKey: String): SplitOperation {
-        val operation = AccountApi.request("GET", "/api/operations/$operationKey", token = token)
-            .getJSONObject("operation")
-        return SplitOperation(
-            operationKey = operation.getString("operationKey"),
-            sessionId = operation.getString("sessionId"),
-            groupId = operation.getString("groupId"),
-            type = operation.getString("type"),
-            version = operation.getInt("version"),
-            sequence = operation.getLong("sequence"),
-            state = operation.getString("state"),
-        )
-    }
 
     fun parseSession(json: JSONObject): GroupSplitSession {
         val units = json.getJSONArray("units")

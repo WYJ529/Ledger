@@ -18,7 +18,7 @@ const DELIVERY_TARGET_MS = 1000;
 // The app polls every 3 seconds after the network returns, leaving 2 seconds of the 5-second recovery target for the request.
 const SNAPSHOT_BUDGET_MS = 2000;
 
-interface GroupUpdate { event: { operationKey?: string; actorId: string }; session: { version: number } }
+interface GroupUpdate { sequence: number; event: { actorId: string }; session: { version: number } }
 
 let members: TestAccount[] = [];
 let sockets: Socket[] = [];
@@ -63,40 +63,36 @@ beforeEach(async () => {
   }
 }, 120000);
 
-/** Sends one claim or release and returns the time it was sent. */
-async function change(step: number): Promise<[string, number]> {
+/** Sends one claim or release and returns the event sequence and send time. */
+async function change(step: number): Promise<[number, number]> {
   const releasing = step >= UNITS;
   const unit = releasing ? step - UNITS : step;
   const actor = required(members[unit % MEMBERS]);
-  const operationKey = `nfr-step-${String(step).padStart(8, '0')}`;
   const sentAt = performance.now();
   const response = await request(harness.server).post(`/api/split-sessions/${splitId}/claims`)
     .set('Authorization', `Bearer ${actor.token}`)
-    .send({ unitId: `dish-${unit}`, action: releasing ? 'unclaim' : 'claim', version: step, operationKey });
+    .send({ unitId: `dish-${unit}`, action: releasing ? 'unclaim' : 'claim' });
   expect({ step, status: response.status }).toEqual({ step, status: 200 });
-  return [operationKey, sentAt];
+  return [response.body.session.sequence as number, sentAt];
 }
 
 describe('NFR-2 Real-Time Responsiveness', () => {
-  // Input: 100 subscribed members; members claim all 200 units and then release 100 of them, one accepted change at a time
-  // Expected behavior: every other member receives every change over /dutch
-  // Expected output: 300 x 99 = 29,700 deliveries, and at least 95% arrive within 1 second of the change being sent
   test('95% of claims and releases reach the other members within 1 second at full load', async () => {
-    const received = new Map<string, number[]>();
+    const received = new Map<number, number[]>();
     sockets.forEach((socket, index) => {
       const member = required(members.at(index));
       socket.on('onGroupUpdated', (update: GroupUpdate) => {
-        if (update.event.actorId === member.id || !update.event.operationKey) return;
-        const times = received.get(update.event.operationKey) ?? [];
+        if (update.event.actorId === member.id) return;
+        const times = received.get(update.sequence) ?? [];
         times.push(performance.now());
-        received.set(update.event.operationKey, times);
+        received.set(update.sequence, times);
       });
     });
 
-    const sent = new Map<string, number>();
+    const sent = new Map<number, number>();
     for (let step = 0; step < UNITS + RELEASES; step += 1) {
-      const [operationKey, sentAt] = await change(step);
-      sent.set(operationKey, sentAt);
+      const [sequence, sentAt] = await change(step);
+      sent.set(sequence, sentAt);
     }
     const expected = (UNITS + RELEASES) * (MEMBERS - 1);
     const deadline = performance.now() + 10000;

@@ -33,7 +33,7 @@ internal class LiveClaimE2eTest {
             peer = backend.otherDevice()
             val id = backend.createGroup(owner, group)
             backend.join(owner, peer, id)
-            split = GroupLiveSplitApi.start(owner.token, id, SavedSplitStart("Lunch", owner.id, listOf(
+            split = GroupLiveSplitApi.start(owner.token, id, SplitStartInput("Lunch", owner.id, listOf(
                 SplitItemUnit("burger", "Burger", 1200, null), SplitItemUnit("fries", "Fries", 600, null)
             ), taxCents = 180, tipCents = 90), UUID.randomUUID().toString())
             session = AccountApi.login(owner.name, owner.password)
@@ -84,8 +84,7 @@ internal class LiveClaimE2eTest {
         peerClaimsBurger()
         verifyPeerClaim()
         claimFries()
-        val before = GroupLiveSplitApi.snapshot(peer.token, split.groupId).splitSessions.single()
-        GroupLiveSplitApi.claim(peer.token, split.id, "burger", "unclaim", before.version, UUID.randomUUID().toString())
+        GroupLiveSplitApi.claim(peer.token, split.id, "burger", "unclaim")
 
         ui.waitFor("${peer.name}: CAD 0.00")
         ui.waitFor("${session.account.displayName}: CAD 6.90")
@@ -106,7 +105,7 @@ internal class LiveClaimE2eTest {
         compose.onNodeWithText("Release").assertDoesNotExist()
         val before = GroupLiveSplitApi.snapshot(session.token, split.groupId).splitSessions.single()
         try {
-            GroupLiveSplitApi.claim(session.token, split.id, "burger", "unclaim", before.version, UUID.randomUUID().toString())
+            GroupLiveSplitApi.claim(session.token, split.id, "burger", "unclaim")
             org.junit.Assert.fail("Expected the backend to reject release by a different member")
         } catch (error: ApiException) {
             assertEquals(403, error.status)

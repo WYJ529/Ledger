@@ -1,25 +1,18 @@
-import { MAX_AMOUNT_MINOR, MoneyInputError } from './money';
-import { isRequestId } from './validation';
-import { findMemberGroup, requireGroupMember, type GroupLocals } from './groupStore';
 import { Router } from 'express';
-import { Types, trusted } from 'mongoose';
-import { ExpenseModel, expenseJson } from './groupStore';
+import { Types } from 'mongoose';
+import { ExpenseModel, expenseJson, findMemberGroup, requireGroupMember, type GroupLocals } from './groupStore';
+import { MAX_AMOUNT_MINOR, MoneyInputError } from './money';
 import { requireSession, type AuthenticatedLocals } from './session';
-import type { SessionStore, UserStore } from './userStore';
-import { currentOperation, SplitSessionModel, type SplitSessionRecord } from './splitSessionStore';
+import { applyClaimAction, finalizeSplitSession, SplitActionError } from './splitSessionActions';
 import { publishSplitSessionUpdate, splitSessionJson } from './splitSessionEvents';
-import { claimUnit } from './splitSessionClaims';
-import { finalizeSession, finishFinalization } from './splitSessionFinalization';
-import {
-  operationJson, parseOperationKey, parseVersion,
-  sendOperationError, SplitOperationError, UNIT_ID,
-} from './splitSessionOperations';
+import { SplitSessionModel, type SplitSessionRecord } from './splitSessionStore';
+import { isDuplicateKey, type SessionStore, type UserStore } from './userStore';
+import { isRequestId } from './validation';
 
-export { MAX_REASSIGNMENT_MUTATIONS } from './splitSessionClaimInput';
 export { publishSplitSessionUpdate, splitSessionEvents, splitSessionJson, type SplitSessionUpdate } from './splitSessionEvents';
-export type { SplitSessionOperation } from './splitSessionOperations';
 
 const MAX_UNITS = 200;
+const UNIT_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
 function parseCents(value: unknown, minimum: number, message: string): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum || value > MAX_AMOUNT_MINOR) {
@@ -53,10 +46,9 @@ function parseCreateInput(body: unknown, group: { memberIds: Types.ObjectId[] })
     seen.add(unitId);
     return { unitId, description: unitDescription, amountCents: cents, ownerId: null };
   });
-  const { taxCents: tax = 0, tipCents: tip = 0 } = fields;
   const extraMessage = 'Enter tax and tip in non-negative integer cents.';
-  const taxCents = parseCents(tax, 0, extraMessage);
-  const tipCents = parseCents(tip, 0, extraMessage);
+  const taxCents = parseCents(fields.taxCents ?? 0, 0, extraMessage);
+  const tipCents = parseCents(fields.tipCents ?? 0, 0, extraMessage);
   if (units.reduce((sum, unit) => sum + unit.amountCents, 0) + taxCents + tipCents !== amountCents) {
     throw new MoneyInputError('Receipt item amounts, tax and tip must add up exactly to the reviewed total.');
   }
@@ -79,7 +71,7 @@ async function authorizedSplitSession(sessionId: unknown, userId: string) {
   return group ? { session, group } : null;
 }
 
-/** REST endpoints for the UC-04/UC-05 split-session state machine. */
+/** REST endpoints for Let's Go Dutch itemized receipt splitting. */
 export function createSplitSessionsRouter(users: UserStore, sessions: SessionStore): Router {
   const router = Router();
   router.use(requireSession(users, sessions));
@@ -88,82 +80,54 @@ export function createSplitSessionsRouter(users: UserStore, sessions: SessionSto
     const { user, group } = res.locals as GroupLocals;
     if (group.ownerId.toString() !== user.id) { res.status(403).json({ error: 'Only the group owner can start a split session.' }); return; }
     const createRequestId: unknown = req.body?.requestId;
-    try {
-      const input = parseCreateInput(req.body, group);
-      if (!isRequestId(createRequestId)) {
-        throw new MoneyInputError('A valid session submission ID is required.');
-      }
-      // Fixed query paths and validated values keep client objects out of MongoDB query syntax.
-      const findSubmitted = () => SplitSessionModel.findOne().setOptions({ sanitizeFilter: true })
-        .where('groupId').equals(new Types.ObjectId(group._id.toHexString()))
-        .where('createdBy').equals(new Types.ObjectId(user.id))
-        .where('createRequestId').equals(createRequestId).lean<SplitSessionRecord>();
-      let existing = await findSubmitted();
-      if (!existing) {
-        try {
-          const created = await SplitSessionModel.create({
-            ...input, groupId: group._id, createdBy: user.id, createRequestId, currency: group.currency,
-            status: 'open', version: 0, sequence: 1,
-            operations: [], events: [{ sequence: 1, type: 'created', actorId: user.id, occurredAt: new Date() }],
-          });
-          const persisted = created.toObject<SplitSessionRecord>();
-          publishSplitSessionUpdate(persisted, 'created', undefined, user.id);
-          res.status(201).json({ session: splitSessionJson(persisted) });
-          return;
-        } catch (error) {
-          if ((error as { code?: number }).code !== 11000) throw error;
-          existing = await findSubmitted();
-          if (!existing) throw error;
-        }
-      }
-      if (submittedReceipt(existing) !== submittedReceipt(input)) {
-        res.status(409).json({ error: 'This session submission ID was already used with different details.' });
+    const input = parseCreateInput(req.body, group);
+    if (!isRequestId(createRequestId)) throw new MoneyInputError('A valid session submission ID is required.');
+    const findSubmitted = () => SplitSessionModel.findOne().setOptions({ sanitizeFilter: true })
+      .where('groupId').equals(new Types.ObjectId(group._id.toHexString()))
+      .where('createdBy').equals(new Types.ObjectId(user.id))
+      .where('createRequestId').equals(createRequestId).lean<SplitSessionRecord>();
+    let existing = await findSubmitted();
+    if (!existing) {
+      try {
+        const created = await SplitSessionModel.create({
+          ...input, groupId: group._id, createdBy: user.id, createRequestId, currency: group.currency,
+          status: 'open', version: 0, sequence: 1,
+        });
+        const persisted = created.toObject<SplitSessionRecord>();
+        publishSplitSessionUpdate(persisted, 'created', user.id);
+        res.status(201).json({ session: splitSessionJson(persisted) });
         return;
+      } catch (error) {
+        if (!isDuplicateKey(error)) throw error;
+        existing = await findSubmitted();
+        if (!existing) throw error;
       }
-      res.json({ session: splitSessionJson(existing) });
-    } catch (error) {
-      if (!(error instanceof MoneyInputError)) throw error;
-      res.status(400).json({ error: error.message });
     }
+    if (submittedReceipt(existing) !== submittedReceipt(input)) {
+      res.status(409).json({ error: 'This session submission ID was already used with different details.' });
+      return;
+    }
+    res.json({ session: splitSessionJson(existing) });
   });
 
   router.get('/groups/:groupId/snapshot', requireGroupMember, async (_req, res) => {
     const { group } = res.locals as GroupLocals;
-    // A persisted owner-authorized intent can be completed even if the initiating device
-    // lost its pending key. No new operation is invented and claims remain fenced.
-    const pending = await SplitSessionModel.find({ groupId: group._id, status: 'finalizing' }).lean<SplitSessionRecord[]>();
-    try {
-      for (const session of pending) await finishFinalization(session);
-    } catch (error) {
-      if (!(error instanceof SplitOperationError)) throw error;
-      res.status(error.status).json({ error: error.message }); return;
-    }
     const [expenses, splitSessions] = await Promise.all([
       ExpenseModel.find({ groupId: group._id, deletedAt: null }).sort({ createdAt: -1, _id: -1 }).lean(),
-      SplitSessionModel.find({ groupId: group._id }, { operations: 0, events: 0 }).sort({ createdAt: -1, _id: -1 })
-        .lean<Omit<SplitSessionRecord, 'operations' | 'events'>[]>(),
+      SplitSessionModel.find({ groupId: group._id }).sort({ createdAt: -1, _id: -1 }).lean<SplitSessionRecord[]>(),
     ]);
-    res.json({
-      groupId: group._id.toString(),
-      expenses: expenses.map(expenseJson),
-      splitSessions: splitSessions.map(splitSessionJson),
-    });
+    res.json({ groupId: group._id.toString(), expenses: expenses.map(expenseJson), splitSessions: splitSessions.map(splitSessionJson) });
   });
 
   router.post('/split-sessions/:sessionId/claims', async (req, res) => {
     const { user } = res.locals as AuthenticatedLocals;
     const authorized = await authorizedSplitSession(req.params.sessionId, user.id);
     if (!authorized) { res.status(404).json({ error: 'Split session not found.' }); return; }
-    const { session } = authorized;
     try {
-      res.json(await claimUnit(session, user.id, req.body));
+      res.json(await applyClaimAction(authorized.session, user.id, req.body));
     } catch (error) {
-      if ((error as { code?: number }).code === 11000) {
-        const latest = await SplitSessionModel.findById(session._id).lean<SplitSessionRecord>();
-        sendOperationError(res, new SplitOperationError(409, 'This operation key has already been used.', latest ?? session));
-        return;
-      }
-      sendOperationError(res, error);
+      if (!(error instanceof SplitActionError)) throw error;
+      res.status(error.status).json({ error: error.message, ...(error.session ? { session: splitSessionJson(error.session) } : {}) });
     }
   });
 
@@ -173,35 +137,12 @@ export function createSplitSessionsRouter(users: UserStore, sessions: SessionSto
     if (!authorized) { res.status(404).json({ error: 'Split session not found.' }); return; }
     if (authorized.group.ownerId.toString() !== user.id) { res.status(403).json({ error: 'Only the group owner can finalize a split session.' }); return; }
     try {
-      const version = parseVersion(req.body?.version);
-      const operationKey = parseOperationKey(req.body?.operationKey);
-      res.json(await finalizeSession(authorized.session, { actorId: user.id, version, operationKey }));
+      res.json(await finalizeSplitSession(authorized.session, user.id));
     } catch (error) {
-      if ((error as { code?: number }).code === 11000) {
-        res.status(409).json({ error: 'This operation key has already been used. Refresh the split session.' });
-        return;
-      }
-      sendOperationError(res, error);
+      if (!(error instanceof SplitActionError)) throw error;
+      res.status(error.status).json({ error: error.message, ...(error.session ? { session: splitSessionJson(error.session) } : {}) });
     }
   });
 
-  router.get('/operations/:operationKey', async (req, res) => {
-    const { user } = res.locals as AuthenticatedLocals;
-    const operationKey = req.params.operationKey;
-    if (!isRequestId(operationKey)) { res.status(404).json({ error: 'Operation not found.' }); return; }
-    // Authorization is part of the query: a member cannot use a guessed key to probe another member's outcome.
-    const session = await SplitSessionModel.findOne().setOptions({ sanitizeFilter: true })
-      .where('operations', trusted({ $elemMatch: {
-        operationKey: { $eq: operationKey }, actorId: { $eq: new Types.ObjectId(user.id) },
-      } })).lean<SplitSessionRecord>();
-    if (!session) { res.status(404).json({ error: 'Operation not found.' }); return; }
-    const operation = currentOperation(session, operationKey, user.id);
-    if (!operation) { res.status(404).json({ error: 'Operation not found.' }); return; }
-    const group = await findMemberGroup(session.groupId.toHexString(), user.id);
-    if (!group) { res.status(404).json({ error: 'Operation not found.' }); return; }
-    const expenseId = operation.expenseId ?? (operation.state === 'pending' ? session.finalizedExpenseId : undefined);
-    const expense = expenseId ? await ExpenseModel.findById(expenseId).lean() : null;
-    res.json({ operation: operationJson(session, operation), ...(expense ? { expense: expenseJson(expense) } : {}) });
-  });
   return router;
 }

@@ -14,9 +14,9 @@ export function createSplit(requestId = 'live-start-00000001'): request.Test {
   });
 }
 
-export function claim(sessionId: string, account: TestAccount, unitId = 'burger-1', version = 0, operationKey = 'live-claim-00000001'): request.Test {
+export function claim(sessionId: string, account: TestAccount, unitId = 'burger-1'): request.Test {
   return request(harness.server).post(`/api/split-sessions/${sessionId}/claims`).set('Authorization', `Bearer ${account.token}`)
-    .send({ unitId, action: 'claim', version, operationKey });
+    .send({ unitId, action: 'claim' });
 }
 
 export function logout(account: TestAccount): request.Test {

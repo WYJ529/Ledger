@@ -4,7 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Main-thread state transitions shared by REST recovery and committed live events. */
+/** Main-thread state transitions shared by REST snapshots and committed live events. */
 internal class GroupSplitState(val groupId: String) {
     var summary by mutableStateOf<GroupExpenseSummary?>(null)
     var snapshot by mutableStateOf<GroupSplitSnapshot?>(null)
@@ -17,8 +17,6 @@ internal class GroupSplitState(val groupId: String) {
     var working by mutableStateOf(false)
     var unavailable by mutableStateOf(false)
     var liveConnected by mutableStateOf(false)
-
-    /** Set once the first subscription succeeds; before that, a missing connection is still connecting, not lost. */
     var wasConnected by mutableStateOf(false)
     var recoveringLive by mutableStateOf(false)
     val bufferedLive = GroupSplitEventBuffer(groupId)
@@ -49,7 +47,7 @@ internal class GroupSplitState(val groupId: String) {
         snapshot = merged
         val current = activeSplit
         activeSplit = merged.splitSessions.firstOrNull { it.id == current?.id }
-            ?: merged.splitSessions.firstOrNull { it.status == "open" || it.status == "finalizing" }
+            ?: merged.splitSessions.firstOrNull { it.status == "open" }
             ?: current
     }
 
@@ -57,4 +55,30 @@ internal class GroupSplitState(val groupId: String) {
         liveConnected = false
         stale = true
     }
+}
+
+internal fun GroupSplitState.knownSession(id: String): GroupSplitSession? = listOfNotNull(
+    snapshot?.splitSessions?.firstOrNull { it.id == id }, activeSplit?.takeIf { it.id == id },
+).maxByOrNull { it.sequence }
+
+internal fun newestSplitSession(known: GroupSplitSession?, incoming: GroupSplitSession): GroupSplitSession =
+    if (known != null && !shouldReplaceSplitState(known.sequence, known.status, incoming.sequence, incoming.status)) {
+        known
+    } else incoming
+
+internal fun GroupSplitSnapshot?.including(groupId: String, latest: GroupSplitSession): GroupSplitSnapshot {
+    val sessions = this?.splitSessions.orEmpty()
+    val merged = if (sessions.none { it.id == latest.id }) {
+        listOf(latest) + sessions
+    } else {
+        sessions.map { if (it.id == latest.id) latest else it }
+    }
+    return GroupSplitSnapshot(groupId, merged)
+}
+
+internal fun GroupSplitSnapshot.reconcileWith(previous: GroupSplitSnapshot?): GroupSplitSnapshot {
+    val known = previous?.splitSessions.orEmpty().associateBy { it.id }
+    val merged = splitSessions.map { newestSplitSession(known[it.id], it) }
+    val incomingIds = splitSessions.mapTo(mutableSetOf()) { it.id }
+    return copy(splitSessions = merged + known.values.filterNot { it.id in incomingIds })
 }

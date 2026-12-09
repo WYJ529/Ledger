@@ -76,14 +76,6 @@ class BillEntryTest {
         assertFalse(form.valid(members))
     }
 
-    @Test fun formSavesAndRestoresTaxAndTip() {
-        val form = GroupSplitForm(SavedSplitStart("Dinner", "owner", listOf(SplitItemUnit("1", "Soup", 500, null)), 50, 100))
-        assertEquals("6.50", form.receiptTotal)
-        assertEquals("0.50", form.tax)
-        assertEquals("1.00", form.tip)
-        assertTrue(form.valid(members))
-    }
-
     @Test fun allocationsFollowClaimedItems() {
         val units = listOf(SplitItemUnit("1", "Burger", 1200, "a"), SplitItemUnit("2", "Fries", 600, "b"))
         val split = GroupSplitSession("s", "g", "Dinner", 2100, "CAD", "a", units, "open", 2, 2, null, 100, 200)

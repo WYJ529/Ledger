@@ -173,10 +173,10 @@ internal class EditGroupExpenseE2eTest {
 
     @Test fun finalizedDutchBillCannotBeEditedEvenByOwner() {
         createGroup(actor, peer)
-        val start = SavedSplitStart("Dutch meal", actor.id, listOf(SplitItemUnit("meal", "Meal", 2400, null)))
+        val start = SplitStartInput("Dutch meal", actor.id, listOf(SplitItemUnit("meal", "Meal", 2400, null)))
         val split = GroupLiveSplitApi.start(session.token, groupId, start, UUID.randomUUID().toString())
-        val claimed = GroupLiveSplitApi.claim(peer.token, split.id, "meal", "claim", split.version, UUID.randomUUID().toString())
-        val finalized = GroupLiveSplitApi.finalize(session.token, split.id, claimed.version, UUID.randomUUID().toString())
+        GroupLiveSplitApi.claim(peer.token, split.id, "meal", "claim")
+        val finalized = GroupLiveSplitApi.finalize(session.token, split.id)
         val posted = bill()
         assertEquals("finalized", finalized.status)
         assertEquals(finalized.finalizedExpenseId, posted.id)

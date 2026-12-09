@@ -16,7 +16,7 @@ import {
 useLiveHarness('nfr-access-control');
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
-interface Ids { groupId: string; expenseId: string; splitId: string; operationKey: string; invitation: string; memberId: string }
+interface Ids { groupId: string; expenseId: string; splitId: string; invitation: string; memberId: string }
 interface Protected { keys: string[]; method: Method; url: (ids: Ids) => string; body?: object; groupData?: boolean }
 
 // Routes that are public by design. Each one either creates a session from credentials in the body,
@@ -71,10 +71,9 @@ const PROTECTED_ROUTES: Protected[] = [
   { keys: ['GET /groups/:groupId/snapshot'], method: 'get', url: ids => `/api/groups/${ids.groupId}/snapshot`, groupData: true },
   {
     keys: ['POST /split-sessions/:sessionId/claims'], method: 'post', url: ids => `/api/split-sessions/${ids.splitId}/claims`, groupData: true,
-    body: { unitId: 'fries-1', action: 'claim', version: 1, operationKey: 'nfr-claim-fries-0001' },
+    body: { unitId: 'fries-1', action: 'claim' },
   },
   { keys: ['POST /split-sessions/:sessionId/finalize'], method: 'post', url: ids => `/api/split-sessions/${ids.splitId}/finalize`, body: {}, groupData: true },
-  { keys: ['GET /operations/:operationKey'], method: 'get', url: ids => `/api/operations/${ids.operationKey}`, groupData: true },
 ];
 
 interface Layer { route?: { path: string; methods: Record<string, boolean> }; handle?: { stack?: Layer[] } }
@@ -102,7 +101,7 @@ async function storedData() {
   return Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)));
 }
 
-const ids: Ids = { groupId: '', expenseId: '', splitId: '', operationKey: 'nfr-claim-burger-0001', invitation: '', memberId: '' };
+const ids: Ids = { groupId: '', expenseId: '', splitId: '', invitation: '', memberId: '' };
 
 beforeEach(async () => {
   ids.groupId = harness.groupId;
@@ -116,7 +115,7 @@ beforeEach(async () => {
   const split = await createSplit();
   expect(split.status).toBe(201);
   ids.splitId = split.body.session.id;
-  expect((await claim(ids.splitId, harness.member, 'burger-1', 0, ids.operationKey)).status).toBe(200);
+  expect((await claim(ids.splitId, harness.member, 'burger-1')).status).toBe(200);
   ids.invitation = randomBytes(32).toString('base64url');
   await GroupInvitationModel.create({
     groupId: harness.groupId, inviterId: harness.owner.id, tokenHash: hashToken(ids.invitation), expiresAt: new Date(Date.now() + 86400000),
@@ -235,7 +234,7 @@ describe('NFR-1 Access Control and Privacy', () => {
 
     const disconnected = nextEvent<string>(signedOutSocket, 'disconnect');
     const delivered = nextEvent(ownerSocket, 'onGroupUpdated');
-    expect((await claim(ids.splitId, harness.owner, 'fries-1', 1, 'nfr-owner-claims-fries')).status).toBe(200);
+    expect((await claim(ids.splitId, harness.owner, 'fries-1')).status).toBe(200);
     await delivered;
     expect(await disconnected).toBe('io server disconnect');
     expect(removedUpdates).toEqual([]);

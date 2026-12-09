@@ -4,8 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.cpen321application.BillPrefill
 import com.example.cpen321application.SplitItemUnit
 import com.example.cpen321application.SplitReceiptRow
-import com.example.cpen321application.decodeSplitStart
-import com.example.cpen321application.SavedSplitStart
+import com.example.cpen321application.SplitStartInput
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,19 +17,11 @@ class BillEntryStateTest {
         assertEquals(bill, BillPrefill.fromJson(bill.toJson()))
     }
 
-    @Test fun pendingStartKeepsTaxAndTip() {
-        val original = SavedSplitStart("Dinner · 晚餐", "owner", listOf(SplitItemUnit("1", "Soup", 999999999850, null)), 50, 100)
-        val start = decodeSplitStart(original.toJson().toString())
-        assertEquals(original, start)
-        val request = start.toJson().put("reviewed", true).put("requestId", "start-request-0001")
-            .put("amountCents", start.units.sumOf { it.amountCents } + start.taxCents + start.tipCents)
-        assertEquals(original, decodeSplitStart(request.toString()))
-        assertEquals(1_000_000_000_000L, request.getLong("amountCents"))
-    }
-
-    @Test fun olderPendingStartHasNoTaxOrTip() {
-        val start = decodeSplitStart("""{"description":"Dinner","paidBy":"owner","units":[]}""")
-        assertEquals(0L, start.taxCents)
-        assertEquals(0L, start.tipCents)
+    @Test fun splitStartSerializesTaxAndTip() {
+        val start = SplitStartInput("Dinner · 晚餐", "owner", listOf(SplitItemUnit("1", "Soup", 999999999850, null)), 50, 100)
+        val json = start.toJson().put("amountCents", start.units.sumOf { it.amountCents } + start.taxCents + start.tipCents)
+        assertEquals(50L, json.getLong("taxCents"))
+        assertEquals(100L, json.getLong("tipCents"))
+        assertEquals(1_000_000_000_000L, json.getLong("amountCents"))
     }
 }

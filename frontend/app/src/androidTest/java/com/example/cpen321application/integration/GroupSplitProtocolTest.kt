@@ -1,13 +1,7 @@
 package com.example.cpen321application.integration
 
-import com.example.cpen321application.GroupSplitPendingState
-import com.example.cpen321application.PendingSplitMutation
-import com.example.cpen321application.SplitRequestResult
 import com.example.cpen321application.parseSplitUpdate
 import com.example.cpen321application.isGroupChange
-import com.example.cpen321application.splitRequest
-import kotlinx.coroutines.runBlocking
-import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,22 +43,5 @@ class GroupSplitProtocolTest {
             invalid.getJSONObject("event").put(field, value)
             assertNull(parseSplitUpdate(invalid, "group-1"))
         }
-    }
-
-    @Test fun preservesOriginalMutationPayloadAcrossSerializationAndExistingStorageFormat() {
-        val operation = PendingSplitMutation("original-key", "split-1", "claim", 3, "unit-1", "unclaim")
-        val original = GroupSplitPendingState("request-1", "saved-payload", operation)
-        val restored = GroupSplitPendingState.fromJson(JSONObject(original.toJson().toString()))
-        assertEquals(original.operation, restored.operation)
-        assertEquals(original.startRequestId, restored.startRequestId)
-        assertEquals(original.startPayload, restored.startPayload)
-        restored.clear()
-        assertTrue(restored.isEmpty)
-    }
-
-    @Test fun malformedResponseIsAnExpectedRequestFailure() = runBlocking {
-        val result = splitRequest { JSONObject("{") }
-        assertTrue(result is SplitRequestResult.Failure)
-        assertTrue((result as SplitRequestResult.Failure).error is JSONException)
     }
 }

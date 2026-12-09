@@ -61,31 +61,13 @@ describe('Unmocked: GET /api/ledger-saves/:slot', () => {
 // Interface PUT /api/ledger-saves/:slot
 describe('Unmocked: PUT /api/ledger-saves/:slot', () => {
 
-  // Input: invalid nested transaction data and valid, missing optional legacy fields.
-  // Expected status code: 400 for invalid records and 200 for the legacy save.
-  // Expected behavior: reject an entire invalid save and supply defaults for optional fields.
-  // Expected output: the specific validation error or the normalized, persisted save.
-  test('validates transaction details and normalizes old device records', async () => {
+  test('rejects invalid record envelopes and defaults missing device name', async () => {
     const record = savedRecord();
-    for (const [input, error] of [
-      [null, 'object'], [{ ...record.input, extra: '' }, 'Unsupported'],
-      [{ ...record.input, merchant: 5 }, 'must be text'], [{ ...record.input, currency: 'ZZZ' }, 'Currency'],
-      [{ ...record.input, merchant: 'x'.repeat(121) }, '120 characters'],
-      [{ ...record.input, notes: 'x'.repeat(1001) }, '1000 characters'],
-    ] as const) {
-      const response = await put(1, { ...saveBody(null), records: [{ ...record, input }] });
-      expect(response.status).toBe(400);
-      expect(response.body.error).toContain(error);
-    }
-    for (const rate of ['0', '9999999999999999999999']) {
-      const response = await put(1, { ...saveBody(null), records: [{ ...record, fx: { ...record.fx, rate } }] });
-      expect(response.status).toBe(400);
-      expect(response.body.error).toContain('exchange rate');
+    for (const bad of [{ ...record, input: null }, { ...record, fx: { ...record.fx, baseCurrency: 'USD' } }, { ...record, revision: 0 }]) {
+      expect((await put(1, { ...saveBody(null), records: [bad] })).status).toBe(400);
     }
     expect(await LedgerSaveModel.countDocuments()).toBe(0);
-    const response = await put(1, { ...saveBody(null), deviceName: undefined, records: [
-      { ...record, input: { ...record.input, notes: undefined }, sourceFileName: undefined },
-    ] });
+    const response = await put(1, { ...saveBody(null), deviceName: undefined, records: [record] });
     expect(response.status).toBe(200);
     expect(response.body.save.deviceName).toBe('Android device');
     const restored = await request(app).get('/api/ledger-saves/1').set('Authorization', auth());

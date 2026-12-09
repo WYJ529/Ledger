@@ -211,7 +211,7 @@ describe('Unmocked: Socket.IO /dutch onGroupUpdated', () => {
     for (const update of await Promise.all([ownerUpdate, memberUpdate])) {
       expect(update).toMatchObject({
         groupId, sequence: 2,
-        event: { groupId, type: 'claim', actorId: member.id, operationKey: 'live-claim-00000001', sequence: 2 },
+        event: { groupId, type: 'claim', actorId: member.id, sequence: 2 },
         session: { id: created.body.session.id, version: 1, sequence: 2 },
       });
       expect(update.session).toEqual(accepted.body.session);
@@ -219,7 +219,6 @@ describe('Unmocked: Socket.IO /dutch onGroupUpdated', () => {
     const stored = await SplitSessionModel.findById(created.body.session.id).lean();
     const claimedUnit = required(stored?.units.find(unit => unit.unitId === 'burger-1'));
     expect(String(claimedUnit.ownerId)).toBe(member.id);
-    expect(stored?.operations.find(operation => operation.operationKey === 'live-claim-00000001')?.state).toBe('complete');
     expect(outsiderUpdates).toEqual([]);
   });
 
@@ -301,7 +300,7 @@ describe('Unmocked: Socket.IO /dutch onGroupUpdated', () => {
     original.disconnect();
     expect((await claim(first.body.session.id as string, owner)).status).toBe(200);
     const second = await createSplit('live-start-00000002');
-    expect((await claim(second.body.session.id as string, owner, 'burger-1', 0, 'live-claim-00000002')).status).toBe(200);
+    expect((await claim(second.body.session.id as string, owner, 'burger-1')).status).toBe(200);
     const reconnected = await connect(member.token);
     expect((await subscribe(reconnected)).ok).toBe(true);
     const snapshot = await request(server).get(`/api/groups/${groupId}/snapshot`).set('Authorization', `Bearer ${member.token}`);
@@ -312,7 +311,7 @@ describe('Unmocked: Socket.IO /dutch onGroupUpdated', () => {
       expect.objectContaining({ id: second.body.session.id, version: 1, sequence: 2 }),
     ]));
     const update = nextEvent<SplitSessionUpdate>(reconnected, 'onGroupUpdated');
-    const accepted = await claim(first.body.session.id as string, member, 'fries-1', 1, 'live-claim-00000003');
+    const accepted = await claim(first.body.session.id as string, member, 'fries-1');
     expect(accepted.status).toBe(200);
     const received = await update;
     expect(received).toMatchObject({ event: { sessionId: first.body.session.id, sequence: 3 }, session: { version: 2, sequence: 3 } });
