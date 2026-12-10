@@ -66,10 +66,11 @@ export async function authenticateSession(users: UserStore, sessions: SessionSto
 
 /** Accepts "Authorization: Bearer <token>" and exposes the user as res.locals.user. */
 export function requireSession(users: UserStore, sessions: SessionStore): RequestHandler {
-  return async (req, res, next) => {
-    const locals = await authenticateSession(users, sessions, bearerToken(req.get('authorization')));
-    if (!locals) { unauthorized(res); return; }
-    Object.assign(res.locals, locals);
-    next();
+  return (req, res, next) => {
+    authenticateSession(users, sessions, bearerToken(req.get('authorization'))).then(locals => {
+      if (!locals) { unauthorized(res); return; }
+      Object.assign(res.locals, locals);
+      next();
+    }, next);
   };
 }

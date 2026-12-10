@@ -38,11 +38,11 @@ async function waitForHealth(url) {
   for (let i = 0; i < 120; i++) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
-      if (response.ok) return;
+      if (response.ok) return true;
     } catch { /* retry */ }
     await new Promise(resolve => setTimeout(resolve, 1000));
   }
-  throw new Error(`Backend not healthy at ${url}. Check: docker compose logs backend`);
+  return false;
 }
 
 async function startBackend() {
@@ -51,7 +51,7 @@ async function startBackend() {
   const port = readProp(envFile, 'PORT') || '3000';
   const healthUrl = process.env.BACKEND_HEALTH_URL ?? `http://localhost:${port}/health`;
   run('docker', ['compose', 'up', '--build', '-d']);
-  await waitForHealth(healthUrl);
+  if (!await waitForHealth(healthUrl)) throw new Error(`Backend not healthy at ${healthUrl}. Check: docker compose logs backend`);
   process.stdout.write(`Backend is up (${healthUrl}). Stop with: docker compose down\n`);
 }
 
