@@ -1,6 +1,6 @@
-# Backend non-functional requirement tests
+# Backend Non-Functional Tests
 
-- `accessControl.test.ts`: NFR-1 Access Control and Privacy.
-- `realTimeResponsiveness.test.ts`: NFR-2 Real-Time Responsiveness, at 100 group members and 200 item units.
+- `realTimeResponsiveness.test.ts`: verifies real-time Let's Go Dutch claim propagation latency over Socket.IO.
+- `accessControl.test.ts`: inspects the Express route table and verifies every protected endpoint rejects unauthenticated, expired, and revoked sessions.
 
-Both suites use the real HTTP app, Socket.IO server and an isolated in-memory MongoDB. Run them from the repository root with `./scripts/run-backend-nfr-tests.ps1` or `bash scripts/run-backend-nfr-tests.sh`. The verification method and logs are in `documentation/Testing.md`.
+Run with `node scripts/dev.mjs test:backend nfr` (or `npm run test:nfr` inside `backend/`).

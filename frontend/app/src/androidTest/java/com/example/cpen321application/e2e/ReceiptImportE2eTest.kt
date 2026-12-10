@@ -6,52 +6,23 @@ import android.graphics.pdf.PdfDocument
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.filters.SdkSuppress
-import androidx.test.platform.app.InstrumentationRegistry
 import com.example.cpen321application.*
-import com.example.cpen321application.integration.FullStackBackend
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
-import org.junit.rules.RuleChain
 import java.util.UUID
 
 @SdkSuppress(minSdkVersion = 29)
-internal class ReceiptImportE2eTest {
-    private val compose = createAndroidComposeRule<MainActivity>()
-    private val ui = FullStackUi(compose)
-    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
-    private val storage get() = SessionStorage(context)
+internal class ReceiptImportE2eTest : SignedInE2eTest() {
     private val id = UUID.randomUUID().toString().take(8)
-    private var previous: Session? = null
-    private lateinit var session: Session
     private lateinit var name: String
     private var document: android.net.Uri? = null
     private val list get() = compose.onNodeWithTag("ledger-import")
 
-    private val fixture = object : ExternalResource() {
-        override fun before() {
-            FullStackBackend.assumeEnabled()
-            check(BuildConfig.API_BASE_URL.trimEnd('/') == "http://10.0.2.2:3000")
-            previous = storage.load()
-            val account = TestAccount()
-            session = AccountApi.register(account.name, account.password, account.password)
-            storage.save(session)
-        }
-
-        override fun after() {
-            try {
-                document?.let { context.contentResolver.delete(it, null, null) }
-                removeImportedRows()
-            } finally {
-                previous?.let(storage::save) ?: storage.clear()
-                AccountApi.logout(session.token)
-            }
-        }
+    override fun tearDownFixture() {
+        document?.let { context.contentResolver.delete(it, null, null) }
+        removeImportedRows()
     }
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
 
     private fun removeImportedRows() {
         if (!::name.isInitialized) return

@@ -1,50 +1,23 @@
 package com.example.cpen321application.e2e
 
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.test.platform.app.InstrumentationRegistry
 import com.example.cpen321application.*
 import com.example.cpen321application.integration.BackendAccount
-import com.example.cpen321application.integration.FullStackBackend
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
-import org.junit.rules.RuleChain
 import java.util.UUID
 
-internal class EditGroupExpenseE2eTest {
-    private val compose = createAndroidComposeRule<MainActivity>()
-    private val ui = FullStackUi(compose)
-    private val backend = FullStackBackend()
-    private val storage get() = SessionStorage(InstrumentationRegistry.getInstrumentation().targetContext)
+internal class EditGroupExpenseE2eTest : SignedInE2eTest() {
     private val group = "Dinner " + UUID.randomUUID().toString().take(8)
     private lateinit var groupId: String
-    private lateinit var actor: BackendAccount
     private lateinit var peer: BackendAccount
-    private lateinit var session: Session
-    private var previous: Session? = null
 
-    private val fixture = object : ExternalResource() {
-        override fun before() {
-            FullStackBackend.assumeEnabled()
-            check(BuildConfig.API_BASE_URL.trimEnd('/') == "http://10.0.2.2:3000")
-            actor = backend.register()
-            peer = backend.otherDevice()
-            session = AccountApi.login(actor.name, actor.password)
-            previous = storage.load()
-            storage.save(session)
-        }
-
-        override fun after() {
-            previous?.let(storage::save) ?: storage.clear()
-            try { AccountApi.logout(session.token) } finally { backend.close() }
-        }
+    override fun setUpFixture() {
+        peer = backend.otherDevice()
     }
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
 
     private fun createGroup(owner: BackendAccount, member: BackendAccount) {
         groupId = backend.createGroup(owner, group)

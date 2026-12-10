@@ -1,20 +1,8 @@
 package com.example.cpen321application.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.unit.dp
 import com.example.cpen321application.GroupMember
 import com.example.cpen321application.GroupSplitSession
 import com.example.cpen321application.SplitItemUnit
@@ -41,17 +29,6 @@ class GroupLiveSplitUiTest {
         units = partial.units.map { if (it.ownerId == null) it.copy(ownerId = "a") else it },
         version = 3, sequence = 4,
     )
-
-    @Composable private fun TestPage(content: @Composable ColumnScope.() -> Unit) {
-        MaterialTheme {
-            Scaffold { insets ->
-                Column(
-                    Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp), content = content,
-                )
-            }
-        }
-    }
 
     @Test fun showsCanonicalTotalsAndMemberAllocations() {
         compose.setContent { TestPage {

@@ -13,6 +13,8 @@ import com.example.cpen321application.AccountApi
 import com.example.cpen321application.BuildConfig
 import com.example.cpen321application.Session
 import com.example.cpen321application.SessionStorage
+import com.example.cpen321application.integration.BackendAccount
+import com.example.cpen321application.integration.FullStackBackend
 import java.util.UUID
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -90,4 +92,39 @@ internal abstract class FullStackE2eTest {
         ui.openGroup(group)
         ui.waitFor(member.name)
     }
+}
+
+internal abstract class SignedInE2eTest {
+    protected val compose = createAndroidComposeRule<MainActivity>()
+    protected val ui = FullStackUi(compose)
+    protected val backend = FullStackBackend()
+    protected val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val storage get() = SessionStorage(context)
+    private var previous: Session? = null
+    protected lateinit var actor: BackendAccount
+    protected lateinit var session: Session
+
+    protected open fun setUpFixture() = Unit
+    protected open fun tearDownFixture() = Unit
+
+    private val fixture = object : ExternalResource() {
+        override fun before() {
+            FullStackBackend.assumeEnabled()
+            check(BuildConfig.API_BASE_URL.trimEnd('/') == "http://10.0.2.2:3000")
+            previous = storage.load()
+            actor = backend.register()
+            session = AccountApi.login(actor.name, actor.password)
+            setUpFixture()
+            storage.save(session)
+        }
+        override fun after() {
+            try {
+                tearDownFixture()
+            } finally {
+                previous?.let(storage::save) ?: storage.clear()
+                try { AccountApi.logout(session.token) } finally { backend.close() }
+            }
+        }
+    }
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
 }

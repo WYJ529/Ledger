@@ -1,15 +1,7 @@
 package com.example.cpen321application.ui
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.unit.dp
 import com.example.cpen321application.*
 import androidx.test.espresso.Espresso.pressBack
 import org.junit.Assert.assertEquals
@@ -25,32 +17,17 @@ class GroupExpensesUiTest {
     private val bill = GroupBill("bill-1", "Dinner", 1000, "a", "equal", "2026-10-18T10:00:00Z",
         listOf(BillShare("a", 334), BillShare("b", 333), BillShare("c", 333)))
     private val summary = GroupExpenseSummary(ExpenseGroup("group-1", "Roommates", "CAD"), members, 1000, 1, bill.shares, listOf(bill))
-    private val session = Session("unused-ui-test-token", Long.MAX_VALUE, Account("a", "joy@example.com", "Joy", listOf("password"), "2026-10-18"))
-
-    @Composable private fun TestPage(content: @Composable ColumnScope.() -> Unit) {
-        MaterialTheme {
-            Scaffold { insets ->
-                Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp), content = content)
-            }
-        }
-    }
+    private val session = testSession()
 
     @Test fun buttonAndSystemBackReturnOneLevelAtATime() {
         var exited = false
-        val reader = object : GroupExpenseReader {
-            override fun groups(token: String) = listOf(summary.group)
-            override fun summary(token: String, groupId: String) = this@GroupExpensesUiTest.summary
-        }
+        val reader = fakeGroupExpenseReader({ listOf(summary.group) }, { _, _ -> this@GroupExpensesUiTest.summary })
         compose.setContent { TestPage {
             GroupExpensesScreen(session, GroupScreenCallbacks(onSessionExpired = {}, onExit = { exited = true }), services = GroupScreenServices(reader))
         } }
-        fun waitForText(text: String) {
-            compose.waitUntil(10000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
-        }
-        waitForText("Roommates")
+        compose.waitForText("Roommates")
         compose.onNodeWithText("Roommates").performClick()
-        waitForText("+ Add a bill")
+        compose.waitForText("+ Add a bill")
         compose.onNodeWithText("+ Add a bill").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Back to home").assertDoesNotExist()
         compose.onNodeWithContentDescription("Back to group expenses").performScrollTo().performClick()
@@ -62,7 +39,7 @@ class GroupExpensesUiTest {
         compose.onNodeWithText("+ Add a bill").assertExists()
         compose.runOnIdle { assertFalse(exited) }
         compose.onNodeWithContentDescription("Back to groups").performScrollTo().performClick()
-        waitForText("Roommates")
+        compose.waitForText("Roommates")
         pressBack()
         compose.runOnIdle { assertTrue(exited) }
     }
