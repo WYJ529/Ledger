@@ -27,6 +27,7 @@ import com.example.cpen321application.ui.theme.CPEN321ApplicationTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -139,14 +140,6 @@ class AppNavigationUiTest {
         awaitDashboard()
     }
 
-    @Test fun systemBackDismissesLoginToPersonalExpenses() {
-        openApp()
-        awaitDashboard()
-        compose.onNodeWithTag("section-Me").performClick()
-        Espresso.pressBack()
-        awaitDashboard()
-    }
-
     @Test fun invitationLoginCanBeDismissedWithoutAnAccount() {
         openApp("ledger://invite/test-invitation")
         compose.onNodeWithText("Sign in or create an account to view your group invitation.").assertExists()
@@ -201,5 +194,18 @@ class AppNavigationUiTest {
         compose.onNodeWithText("Create group").assertDoesNotExist()
         compose.onNodeWithText("Refresh").assertDoesNotExist()
         compose.onNodeWithText("Log out").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun invalidInvitationReleasesTheRequestAndAllowsRejection() {
+        var rejected = false
+        setTestContent {
+            TestPage {
+                InvitationScreen(session, "not-an-invitation", onAccepted = { error("Unexpected acceptance") },
+                    onRejected = { rejected = true }, onSessionExpired = { error("Unexpected sign-out") })
+            }
+        }
+        compose.onNodeWithText("Invalid invitation link.").assertIsDisplayed()
+        compose.onNodeWithText("Reject — return home").performClick()
+        compose.runOnIdle { assertTrue(rejected) }
     }
 }

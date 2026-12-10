@@ -32,7 +32,6 @@ export function memoryStores() {
       user.googleId = googleId;
       return Promise.resolve(user);
     },
-    findByEmail(email) { return Promise.resolve(userList.find(user => user.email === email) ?? null); },
     findByGoogleId(googleId) { return Promise.resolve(userList.find(user => user.googleId === googleId) ?? null); },
     create(input) {
       if (userList.some(user => (Boolean(input.username) && user.username === input.username) || (Boolean(input.email) && user.email === input.email) || (Boolean(input.googleId) && user.googleId === input.googleId))) {

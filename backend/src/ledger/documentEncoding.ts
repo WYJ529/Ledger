@@ -1,5 +1,5 @@
 import { isUtf8 } from 'node:buffer';
-import { LedgerServiceError } from './providerTypes';
+import { LedgerServiceError } from './providers';
 
 export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;

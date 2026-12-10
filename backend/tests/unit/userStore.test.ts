@@ -1,9 +1,7 @@
-import { required, requiredString } from '../helpers/required';
+import { patAccount as account, registerAccount, required, requiredString, useAccountDatabase } from '../helpers/testUtils';
 import request from 'supertest';
 import { DuplicateAccountError, mongoUserStore, UserModel } from '../../src/userStore';
 import { hashToken } from '../../src/session';
-import { registerAccount } from '../helpers/registration';
-import { patAccount as account, useAccountDatabase } from '../helpers/accountDatabase';
 
 // Store-level checks for the MongoDB user store. These call store functions directly, not an HTTP interface.
 const db = useAccountDatabase('user-store-test');

@@ -67,6 +67,7 @@ class AvatarCropUiTest {
         compose.onNodeWithText("Use photo").performClick()
         compose.runOnIdle {
             val data = confirmed!!
+            assertTrue(data.startsWith("data:image/jpeg;base64,"))
             assertTrue(data.length <= 180000)
             val bytes = Base64.decode(data.substringAfter(','), Base64.NO_WRAP)
             val result = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
@@ -77,5 +78,15 @@ class AvatarCropUiTest {
             result.recycle()
             assertFalse(cancelled)
         }
+    }
+
+    @Test fun invalidAndOversizeFilesAreRejectedBeforeUpload() {
+        val file = File.createTempFile("avatar-invalid-test-", ".jpg", context.cacheDir)
+        fixture = file
+        file.writeText("not an image")
+        assertThrows(IllegalArgumentException::class.java) { readAvatarBitmap(context, Uri.fromFile(file)) }
+        java.io.RandomAccessFile(file, "rw").use { it.setLength(20L * 1024 * 1024 + 1) }
+        val failure = assertThrows(IllegalArgumentException::class.java) { readAvatarBitmap(context, Uri.fromFile(file)) }
+        assertTrue(failure.message!!.contains("20 MB"))
     }
 }

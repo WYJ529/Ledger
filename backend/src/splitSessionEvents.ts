@@ -1,36 +1,34 @@
 import { EventEmitter } from 'node:events';
-import { Types } from 'mongoose';
 import type { SplitSessionRecord } from './splitSessionStore';
 
 export interface SplitSessionUpdate {
   groupId: string;
   sequence: number;
-  event: { groupId: string; sessionId: string; sequence: number; type: 'created' | 'claim' | 'unclaim' | 'finalized'; operationKey?: string; actorId: string };
+  event: { groupId: string; sessionId: string; sequence: number; type: 'created' | 'claim' | 'unclaim' | 'finalized'; actorId: string };
   session: ReturnType<typeof splitSessionJson>;
 }
 
 /** Post-commit feed for the Socket.IO adapter. Listeners receive persisted state only. */
 export const splitSessionEvents = new EventEmitter();
 
-export function publishSplitSessionUpdate(session: SplitSessionRecord, type: SplitSessionUpdate['event']['type'],
-  operationKey?: string, actorId?: string): void {
-  const persisted = session.events.find(event => event.sequence === session.sequence);
+export function publishSplitSessionUpdate(
+  session: SplitSessionRecord,
+  type: SplitSessionUpdate['event']['type'],
+  actorId: string,
+): void {
   try {
     splitSessionEvents.emit('onGroupUpdated', {
-      groupId: session.groupId.toString(), sequence: session.sequence,
-      event: {
-        groupId: session.groupId.toString(), sessionId: session._id.toString(), sequence: session.sequence,
-        type, ...(operationKey ? { operationKey } : persisted?.operationKey ? { operationKey: persisted.operationKey } : {}),
-        actorId: (actorId ? new Types.ObjectId(actorId) : persisted?.actorId)?.toString() ?? session.createdBy.toString(),
-      },
+      groupId: session.groupId.toString(),
+      sequence: session.sequence,
+      event: { groupId: session.groupId.toString(), sessionId: session._id.toString(), sequence: session.sequence, type, actorId },
       session: splitSessionJson(session),
     } satisfies SplitSessionUpdate);
   } catch {
-    // Delivery is best-effort; the committed snapshot and operation lookup remain authoritative.
+    // Delivery is best-effort; REST snapshots remain authoritative.
   }
 }
 
-export function splitSessionJson(session: Omit<SplitSessionRecord, 'operations' | 'events'>) {
+export function splitSessionJson(session: SplitSessionRecord) {
   return {
     id: session._id.toString(), groupId: session.groupId.toString(), description: session.description,
     amountCents: session.amountCents, taxCents: session.taxCents ?? 0, tipCents: session.tipCents ?? 0,

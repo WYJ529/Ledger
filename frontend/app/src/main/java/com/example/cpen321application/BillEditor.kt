@@ -135,21 +135,17 @@ internal class BillDraft {
                 amount = values[1] as String
                 mode = values[2] as String
                 legacy = values[3] as Boolean
-                // Older drafts had a bill-wide tip and two extra-tax fields.
-                val old = values.size == 17
-                val payerIndex = if (old) 5 else 4
-                val percentageIndex = if (old) 10 else 8
-                paidBy = values[payerIndex] as String
-                selected = values[payerIndex + 1] as List<String>
-                custom = values[payerIndex + 2] as Map<String, String>
-                tipRates = if (old) custom.keys.associateWith { values[4] as String } else values[7] as Map<String, String>
-                percentages = values[percentageIndex] as Map<String, String>
-                adjustments = values[percentageIndex + 1] as Map<String, String>
-                expectedRevision = values[percentageIndex + 2] as Int
-                requestId = values[percentageIndex + 3] as String
-                tax = values[percentageIndex + 4] as String
-                tip = values[percentageIndex + 5] as String
-                receiptSplit = values[percentageIndex + 6] as Boolean
+                paidBy = values[4] as String
+                selected = values[5] as List<String>
+                custom = values[6] as Map<String, String>
+                tipRates = values[7] as Map<String, String>
+                percentages = values[8] as Map<String, String>
+                adjustments = values[9] as Map<String, String>
+                expectedRevision = values[10] as Int
+                requestId = values[11] as String
+                tax = values[12] as String
+                tip = values[13] as String
+                receiptSplit = values[14] as Boolean
             } },
         )
     }
@@ -263,12 +259,7 @@ private fun BillAmountFields(draft: BillDraft, calc: BillCalculation, currency: 
 
 @Composable
 private fun BillTaxTipFields(draft: BillDraft, busy: Boolean) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(draft.tax, { draft.tax = it.take(12) }, label = { Text(t("Tax (optional)")) }, enabled = !busy, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-        OutlinedTextField(draft.tip, { draft.tip = it.take(12) }, label = { Text(t("Tip (optional)")) }, enabled = !busy, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-    }
+    TaxTipFields(draft.tax, { draft.tax = it }, draft.tip, { draft.tip = it }, enabled = !busy)
 }
 
 @Composable

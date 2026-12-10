@@ -1,5 +1,21 @@
-export { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH, passwordProblem } from './passwordPolicy';
+import { timingSafeEqual } from 'node:crypto';
+
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 128;
 export const DISPLAY_NAME_MAX_LENGTH = 60;
+
+export function passwordProblem(value: unknown): string | undefined {
+  if (typeof value !== 'string') return 'A password is required.';
+  if (value.length < PASSWORD_MIN_LENGTH) return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
+  if (value.length > PASSWORD_MAX_LENGTH) return `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`;
+  return undefined;
+}
+
+export function matchesPasswordConfirmation(password: string, confirmation: unknown): boolean {
+  if (typeof confirmation !== 'string' || confirmation.length !== password.length) return false;
+  // UTF-16 preserves exact matching, including unpaired surrogate code units.
+  return timingSafeEqual(Buffer.from(confirmation, 'utf16le'), Buffer.from(password, 'utf16le'));
+}
 
 // Deliberately simple: one @, no spaces, a dot in the domain. Ownership is not verified.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

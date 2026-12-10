@@ -72,8 +72,7 @@ internal class FullStackBackend {
     fun snapshot(account: BackendAccount, groupId: String) = call("GET", "/api/groups/$groupId/snapshot", account)
 
     fun claim(account: BackendAccount, sessionId: String, unitId: String, version: Int) = call("POST",
-        "/api/split-sessions/$sessionId/claims", account, JSONObject().put("unitId", unitId).put("action", "claim")
-            .put("version", version).put("operationKey", "fullstack-claim-" + UUID.randomUUID()))
+        "/api/split-sessions/$sessionId/claims", account, JSONObject().put("unitId", unitId).put("action", "claim"))
 
     fun close() {
         accounts.forEach { runCatching { call("POST", "/api/auth/logout", it) } }

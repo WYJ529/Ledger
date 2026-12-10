@@ -91,9 +91,8 @@ export function calculateMeal(value: unknown, memberIds: readonly string[], digi
   if (subtotalCents < 1 || amountCents > MAX_AMOUNT_MINOR) {
     throw new MoneyInputError(`Meal total must be positive and at most ${formatMinorUnits(MAX_AMOUNT_MINOR, digits)}.`);
   }
-  const rateText = (basisPoints: number) => formatMinorUnits(basisPoints);
   return { subtotalCents, taxCents, tipCents, amountCents, shares,
-    customCalculation: { members: members.map(m => ({ userId: m.userId, subtotal: formatMinorUnits(m.subtotal, digits), tipRate: rateText(m.tipRate) })) } };
+    customCalculation: { members: members.map(m => ({ userId: m.userId, subtotal: formatMinorUnits(m.subtotal, digits), tipRate: formatMinorUnits(m.tipRate) })) } };
 }
 
 export function splitBill(totalCents: number, mode: unknown, input: unknown, memberIds: readonly string[], digits = 2): Share[] {

@@ -7,8 +7,10 @@ import { groupExpensesRouter } from './groupExpenses';
 import { invitationWebRouter } from './groupManagement';
 import type { DocumentExtractor } from './ledger/providers';
 import { createLedgerRouter } from './ledger/router';
+import { LedgerValidationError } from './ledger/domain';
 import { ledgerSavesRouter } from './ledgerSaves';
-import type { LedgerSaveStore } from './ledgerSaveStore';
+import { LedgerSaveConflictError, type LedgerSaveStore } from './ledgerSaveStore';
+import { MoneyInputError } from './money';
 import { createSplitSessionsRouter } from './splitSessions';
 import { requireSession } from './session';
 
@@ -39,7 +41,7 @@ export function createApp(dependencies: Partial<AppDependencies> = {}): Express 
   // A cloud save is a whole-ledger snapshot of up to 5,000 transactions.
   app.use('/api/ledger-saves', json({ limit: '8mb' }));
   app.use('/api', json({ limit: '16kb' }));
-  app.use(['/api/auth', '/api/users'], (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+  app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   app.use('/api/auth', googleAuthRouter(verifyToken, users, sessions));
   app.use('/api/auth', accountAuthRouter(users, sessions));
   app.use('/api/users', userRouter(users, sessions));
@@ -47,7 +49,7 @@ export function createApp(dependencies: Partial<AppDependencies> = {}): Express 
   app.use('/api/ledger-saves', ledgerSavesRouter(users, sessions, dependencies.ledgerSaves));
   // Match split routes before the general groups router so each authenticates once.
   app.use('/api', (req, res, next) => {
-    if (/^\/(?:groups\/[^/]+\/(?:split-sessions|snapshot)|split-sessions\/[^/]+\/(?:claims|finalize)|operations\/[^/]+)\/?$/.test(req.path)) {
+    if (/^\/(?:groups\/[^/]+\/(?:split-sessions|snapshot)|split-sessions\/[^/]+\/(?:claims|finalize))\/?$/.test(req.path)) {
       splitSessions(req, res, next);
       return;
     }
@@ -61,6 +63,10 @@ export function createApp(dependencies: Partial<AppDependencies> = {}): Express 
     if (res.headersSent) { next(error); return; }
     if (error?.type === 'entity.too.large') { res.status(413).json({ error: 'Request body too large.' }); return; }
     if (error?.type === 'entity.parse.failed') { res.status(400).json({ error: 'Invalid JSON body.' }); return; }
+    if (error instanceof MoneyInputError || error instanceof LedgerValidationError) { res.status(400).json({ error: error.message }); return; }
+    if (error instanceof LedgerSaveConflictError) {
+      res.status(409).json({ error: 'This save slot changed on another device. Review the save slots and try again.' }); return;
+    }
     console.error('Unhandled request error:', error instanceof Error ? error.message : error);
     res.status(500).json({ error: 'Something went wrong. Please try again.' });
   };

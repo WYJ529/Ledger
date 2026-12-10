@@ -166,15 +166,7 @@ private fun decodeAvatar(value: String): Bitmap? = try {
 internal fun readAvatarBitmap(context: Context, uri: Uri): Bitmap {
     // Bound the source size and decoded dimensions before cropping.
     val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        var count = input.read(buffer)
-        while (count != -1) {
-            require(output.size() + count <= 20 * 1024 * 1024) { "Choose a photo smaller than 20 MB." }
-            output.write(buffer, 0, count)
-            count = input.read(buffer)
-        }
-        output.toByteArray()
+        ByteArrayOutputStream().also { input.copyBounded(it, 20L * 1024 * 1024, "Choose a photo smaller than 20 MB.") }.toByteArray()
     } ?: throw IOException("Could not open this photo.")
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

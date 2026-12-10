@@ -6,7 +6,6 @@ import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
 
 internal class LedgerDocumentsController(private val model: LedgerViewModel) {
@@ -34,15 +33,7 @@ internal class LedgerDocumentsController(private val model: LedgerViewModel) {
                 try {
                     resolver.openInputStream(uri)?.use { input ->
                         temp.outputStream().use { output ->
-                            val buffer = ByteArray(8192)
-                            var total = 0L
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                total += count
-                                require(total <= LedgerRepository.MAX_DOCUMENT_BYTES.toLong()) { "This file is too large. Choose a file of 20 MB or smaller." }
-                                output.write(buffer, 0, count)
-                            }
+                            input.copyBounded(output, LedgerRepository.MAX_DOCUMENT_BYTES.toLong(), "This file is too large. Choose a file of 20 MB or smaller.")
                         }
                     } ?: throw IllegalArgumentException("This document could not be opened. Choose it again.")
                     require(temp.length() > 0) { "This file is empty." }

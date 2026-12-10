@@ -1,44 +1,16 @@
 package com.example.cpen321application.e2e
 
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.test.platform.app.InstrumentationRegistry
 import com.example.cpen321application.*
-import com.example.cpen321application.integration.FullStackBackend
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
-import org.junit.rules.RuleChain
 import java.util.UUID
 
-internal class CreateExpenseGroupE2eTest {
-    private val compose = createAndroidComposeRule<MainActivity>()
-    private val ui = FullStackUi(compose)
+internal class CreateExpenseGroupE2eTest : SignedInE2eTest() {
     private val name = "UC05 " + UUID.randomUUID().toString().take(8)
     private val description = "Shared travel expenses"
-    private lateinit var session: Session
-    private val storage get() = SessionStorage(InstrumentationRegistry.getInstrumentation().targetContext)
-    private var previous: Session? = null
-
-    private val signedIn = object : ExternalResource() {
-        override fun before() {
-            FullStackBackend.assumeEnabled()
-            check(BuildConfig.API_BASE_URL.trimEnd('/') == "http://10.0.2.2:3000")
-            val account = TestAccount()
-            session = AccountApi.register(account.name, account.password, account.password)
-            previous = storage.load()
-            storage.save(session)
-        }
-
-        override fun after() {
-            previous?.let(storage::save) ?: storage.clear()
-            AccountApi.logout(session.token)
-        }
-    }
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(signedIn).around(compose)
 
     @Test fun createsCadGroupWithOwnerAndInvitation() {
         openForm()

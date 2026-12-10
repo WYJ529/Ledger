@@ -269,30 +269,25 @@ private fun LedgerDialogs(model: LedgerViewModel) {
         text = { Text(LedgerDomain.validate(model.draft).values.joinToString("\n") { t(it) }) },
         confirmButton = { BarButton(onClick = { model.validationDialog = false }) { Text(t("OK")) } })
     model.deletingRecord?.let { record ->
-        AlertDialog(
-            onDismissRequest = { model.askDelete(null) },
-            title = { Text(t("Delete transaction?")) },
-            text = { Text("${record.input.merchant} · ${Money.display(record.amountMinor, record.input.currency)}\n\n" + t("This transaction will be removed from your ledger and totals.")) },
-            confirmButton = { BarButton(onClick = model::deleteConfirmed) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { BarButton(onClick = { model.askDelete(null) }) { Text(t("Keep transaction")) } },
+        ConfirmDialog(
+            title = t("Delete transaction?"),
+            text = "${record.input.merchant} · ${Money.display(record.amountMinor, record.input.currency)}\n\n" + t("This transaction will be removed from your ledger and totals."),
+            confirmLabel = t("Delete"), onConfirm = model::deleteConfirmed,
+            onDismiss = { model.askDelete(null) }, dismissLabel = t("Keep transaction"), destructive = true,
         )
     }
-    if (model.deletingRecords.isNotEmpty()) AlertDialog(
-        onDismissRequest = model.selection::dismissBatchDelete,
-        title = { Text(tf("Delete %1\$d transactions?", model.deletingRecords.size)) },
-        text = { Text(t("Only the selected transactions will be removed. This cannot be undone. Other entries and hidden results will remain.")) },
-        confirmButton = { BarButton(onClick = model.selection::deleteSelectedConfirmed) { Text(t("Delete selected"), color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { BarButton(onClick = model.selection::dismissBatchDelete) { Text(t("Cancel")) } },
+    if (model.deletingRecords.isNotEmpty()) ConfirmDialog(
+        title = tf("Delete %1\$d transactions?", model.deletingRecords.size),
+        text = t("Only the selected transactions will be removed. This cannot be undone. Other entries and hidden results will remain."),
+        confirmLabel = t("Delete selected"), onConfirm = model.selection::deleteSelectedConfirmed,
+        onDismiss = model.selection::dismissBatchDelete, destructive = true,
     )
-    if (model.confirmDiscard) {
-        AlertDialog(
-            onDismissRequest = model::dismissDiscard,
-            title = { Text(if (model.page == LedgerPage.Import) t("Discard this import?") else t("Discard your changes?")) },
-            text = { Text(t("Your unsaved changes will be lost.")) },
-            confirmButton = { BarButton(onClick = model::discardAndBack) { Text(t("Discard")) } },
-            dismissButton = { BarButton(onClick = model::dismissDiscard) { Text(t("Keep editing")) } },
-        )
-    }
+    if (model.confirmDiscard) ConfirmDialog(
+        title = if (model.page == LedgerPage.Import) t("Discard this import?") else t("Discard your changes?"),
+        text = t("Your unsaved changes will be lost."),
+        confirmLabel = t("Discard"), onConfirm = model::discardAndBack,
+        onDismiss = model::dismissDiscard, dismissLabel = t("Keep editing"),
+    )
 
 }
 

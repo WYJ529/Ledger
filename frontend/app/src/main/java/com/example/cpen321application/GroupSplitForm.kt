@@ -29,19 +29,18 @@ internal data class SplitReceiptRow(val name: String = "", val quantity: String 
     }
 }
 
-internal class GroupSplitForm(private val saved: SavedSplitStart? = null) {
+internal class GroupSplitForm {
     /** Decimal places of the group currency (0 for JPY and KRW); set once the group summary is known. */
     var digits = 2
         private set
-    var description by mutableStateOf(saved?.description.orEmpty())
-    var receiptTotal by mutableStateOf(saved?.let { Money.format(it.units.sumOf { unit -> unit.amountCents } + it.taxCents + it.tipCents) }.orEmpty())
-    var tax by mutableStateOf(saved?.taxCents?.takeIf { it > 0 }?.let { Money.format(it) }.orEmpty())
-    var tip by mutableStateOf(saved?.tipCents?.takeIf { it > 0 }?.let { Money.format(it) }.orEmpty())
-    var payer by mutableStateOf(saved?.paidBy.orEmpty())
-    var items by mutableStateOf(saved?.units?.map { SplitReceiptRow(it.description, "1", Money.format(it.amountCents)) }
-        ?: listOf(SplitReceiptRow()))
-    var reviewed by mutableStateOf(saved != null)
-    var startingAnother by mutableStateOf(saved != null)
+    var description by mutableStateOf("")
+    var receiptTotal by mutableStateOf("")
+    var tax by mutableStateOf("")
+    var tip by mutableStateOf("")
+    var payer by mutableStateOf("")
+    var items by mutableStateOf(listOf(SplitReceiptRow()))
+    var reviewed by mutableStateOf(false)
+    var startingAnother by mutableStateOf(false)
     val expandedUnits: List<SplitItemUnit> get() = items.flatMapIndexed { index, row -> row.units(index, digits) }
     val rawFieldsValid: Boolean get() = items.all { it.valid(digits) }
     val taxCents: Long? get() = Money.optional(tax, digits)
@@ -63,16 +62,8 @@ internal class GroupSplitForm(private val saved: SavedSplitStart? = null) {
         startingAnother = true
     }
 
-    /** Applies the group currency; a restored, already-submitted receipt is re-shown in that currency's format. */
     fun useCurrencyDigits(value: Int) {
-        if (value == digits) return
         digits = value
-        if (saved != null && reviewed) {
-            receiptTotal = Money.format(saved.units.sumOf { it.amountCents } + saved.taxCents + saved.tipCents, value)
-            tax = saved.taxCents.takeIf { it > 0 }?.let { Money.format(it, value) }.orEmpty()
-            tip = saved.tipCents.takeIf { it > 0 }?.let { Money.format(it, value) }.orEmpty()
-            items = saved.units.map { SplitReceiptRow(it.description, "1", Money.format(it.amountCents, value)) }
-        }
     }
 
     fun valid(members: List<GroupMember>): Boolean {
@@ -121,16 +112,14 @@ internal class GroupSplitForm(private val saved: SavedSplitStart? = null) {
 internal fun SplitReceiptForm(
     form: GroupSplitForm,
     state: GroupSplitState,
-    pending: GroupSplitPendingState,
     onStart: () -> Unit,
 ) {
-    val editable = !state.working && pending.startPayload.isBlank()
+    val editable = !state.working
     val members = state.summary?.members.orEmpty()
     val currency = state.summary?.group?.currency.orEmpty()
     if (currency.isNotEmpty()) form.useCurrencyDigits(Money.digits(currency))
-    val canSubmit = state.canInteract && pending.operation == null &&
-        (pending.startPayload.isNotBlank() || form.valid(members))
-    if (form.startingAnother && state.activeSplit != null && pending.startPayload.isBlank()) {
+    val canSubmit = state.canInteract && form.valid(members)
+    if (form.startingAnother && state.activeSplit != null) {
         BackBar("Back to saved split", onClick = { form.startingAnother = false }, enabled = !state.working)
     }
     OutlinedTextField(form.description, { form.description = it.take(100); form.reviewed = false },
@@ -151,20 +140,14 @@ internal fun SplitReceiptForm(
         Text(t("I reviewed the receipt items and confirmed their total."), modifier = Modifier.padding(top = 12.dp))
     }
     PrimaryBarButton(onClick = onStart, enabled = canSubmit, modifier = Modifier.fillMaxWidth()) {
-        Text(if (state.working) t("Starting…") else if (pending.startPayload.isNotBlank()) t("Retry same start") else t("Start split session"))
+        Text(if (state.working) t("Starting…") else t("Start split session"))
     }
 }
 
 @Composable
 private fun SplitReceiptExtras(form: GroupSplitForm, enabled: Boolean) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(form.tax, { form.tax = it.take(12); form.reviewed = false }, label = { Text(t("Tax (optional)")) },
-            isError = form.taxCents == null, enabled = enabled, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-        OutlinedTextField(form.tip, { form.tip = it.take(12); form.reviewed = false }, label = { Text(t("Tip (optional)")) },
-            isError = form.tipCents == null, enabled = enabled, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-    }
+    TaxTipFields(form.tax, { form.tax = it; form.reviewed = false }, form.tip, { form.tip = it; form.reviewed = false },
+        enabled = enabled, taxError = form.taxCents == null, tipError = form.tipCents == null)
 }
 
 @Composable

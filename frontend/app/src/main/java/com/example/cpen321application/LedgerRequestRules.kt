@@ -1,7 +1,36 @@
 package com.example.cpen321application
 
 import java.security.MessageDigest
+import java.time.DateTimeException
 import java.time.LocalDate
+
+private val earliestLedgerDate = LocalDate.of(1999, 1, 4)
+private val isoDatePattern = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+/** Strict ISO dates; business callers choose their upper and optional lower bounds. */
+internal fun validLedgerDate(value: String, through: LocalDate, from: LocalDate = earliestLedgerDate): Boolean {
+    if (!isoDatePattern.matches(value)) return false
+    val date = try { LocalDate.parse(value) } catch (_: DateTimeException) { return false }
+    return date in maxOf(from, earliestLedgerDate)..through
+}
+
+internal data class LedgerFilterSnapshot(
+    val month: String?,
+    val kind: String,
+    val query: String,
+    val baseCurrency: String,
+) {
+    fun applyTo(records: List<LedgerRecord>): Pair<List<LedgerRecord>, LedgerSummary> {
+        val filtered = records.filter { matches(it.input) }
+            .sortedWith(compareByDescending<LedgerRecord> { it.input.date }.thenByDescending { it.createdAt })
+        return filtered to LedgerDomain.summary(filtered, baseCurrency)
+    }
+
+    private fun matches(input: LedgerInput): Boolean =
+        (month == null || input.date.startsWith(month)) &&
+            (kind == "all" || input.kind == kind) &&
+            (query.isBlank() || listOf(input.merchant, input.category, input.notes).any { it.contains(query, ignoreCase = true) })
+}
 
 internal object LedgerRequestRules {
     fun validateRate(rate: LedgerRate, requestedDate: String) {
@@ -40,5 +69,4 @@ internal object LedgerRequestRules {
     fun fingerprint(parts: List<String>): String = MessageDigest.getInstance("SHA-256")
         .digest(parts.joinToString("") { "${it.length}:$it" }.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
-
 }

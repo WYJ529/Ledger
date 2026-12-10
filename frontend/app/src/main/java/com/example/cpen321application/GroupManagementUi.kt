@@ -47,8 +47,7 @@ internal fun InviteShareDialog(groupName: String, inviterName: String, invitatio
             if (link != null) {
                 Text(t("Share this invitation with the people you want to join."))
                 OutlinedTextField(link, {}, readOnly = true, label = { Text(t("Invitation link")) }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
-                val expiry = runCatching { DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(L10n.locale).withZone(ZoneId.systemDefault()).format(Instant.parse(expiresAt)) }.getOrNull()
-                if (expiry != null) Text(tf("Expires %1\$s", expiry), style = MaterialTheme.typography.bodySmall)
+                formatLocalizedDateTime(expiresAt)?.let { Text(tf("Expires %1\$s", it), style = MaterialTheme.typography.bodySmall) }
             }
         }
     }, confirmButton = {

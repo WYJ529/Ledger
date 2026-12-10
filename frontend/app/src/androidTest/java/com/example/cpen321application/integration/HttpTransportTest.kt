@@ -111,4 +111,30 @@ class HttpTransportTest {
             assertThrows(LedgerException::class.java) { LedgerHttpRemote(base).quote("USD", "CAD", "2025-01-05") }
         }
     }
+
+    @Test fun guestRecognitionRequiresSignInBeforeAnyNetworkRequest() {
+        val remote = LedgerHttpRemote("https://localhost:1")
+        val error = assertThrows(LedgerException::class.java) {
+            remote.extract("receipt.png", "image/png", byteArrayOf(1), "CAD")
+        }
+        assertEquals("Sign in to use AI document recognition.", error.message)
+    }
+
+    @Test fun recognitionUsesTheCurrentSessionTokenOnEveryRequest() = withHttpsServer { server ->
+        repeat(2) {
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+                .setBody("""{"candidates":[],"warnings":["Synthetic test document"]}"""))
+        }
+        var token = "first-test-session"
+        val remote = LedgerHttpRemote(server.url("/").toString()) { token }
+        repeat(2) { index ->
+            token = if (index == 0) "first-test-session" else "second-test-session"
+            assertThrows(LedgerException::class.java) {
+                remote.extract("receipt.png", "image/png", byteArrayOf(1), "CAD")
+            }
+            val received = server.takeRequest(5, TimeUnit.SECONDS) ?: throw AssertionError("No HTTPS request received")
+            assertNotNull(received.handshake)
+            assertEquals("Bearer $token", received.getHeader("Authorization"))
+        }
+    }
 }

@@ -32,7 +32,6 @@ export interface UserStore {
   findByUsername(username: string): Promise<UserRecord | null>;
   // Compare-and-set prevents replacing another Google identity or linking stale credentials.
   linkGoogle(id: string, googleId: string, passwordHash: string): Promise<UserRecord | null>;
-  findByEmail(email: string): Promise<UserRecord | null>;
   findByGoogleId(googleId: string): Promise<UserRecord | null>;
   create(user: NewUser): Promise<UserRecord>;
   // Credential changes advance the session version atomically, keeping only this token valid.
@@ -79,22 +78,19 @@ const sessionSchema = new Schema({
 export const UserModel = model('User', userSchema);
 export const SessionModel = model('Session', sessionSchema);
 
-interface UserDocument {
+type UserDocument = Omit<UserRecord, 'id' | 'passwordHash' | 'googleId'> & {
   _id: Types.ObjectId;
-  username?: string;
-  email?: string;
-  displayName: string;
   passwordHash?: string | null;
   googleId?: string | null;
-  phoneNumber?: string;
-  avatarDataUrl?: string;
-  sessionVersion?: number;
-  retainedSessionHash?: string;
-  createdAt: Date;
+};
+
+export function isDuplicateKey(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === DUPLICATE_KEY;
 }
 
-function isDuplicateKey(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === DUPLICATE_KEY;
+function rethrowDuplicateKey(error: unknown): never {
+  if (isDuplicateKey(error)) throw new DuplicateAccountError();
+  throw error;
 }
 
 function toUser(doc: UserDocument): UserRecord;
@@ -137,10 +133,7 @@ export const mongoUserStore: UserStore = {
         ...(retainedSessionHash ? { $inc: { sessionVersion: 1 } } : {}),
       };
       return toUser(await UserModel.findByIdAndUpdate(id, update, { returnDocument: 'after', runValidators: true }).lean<UserDocument>());
-    } catch (error) {
-      if (isDuplicateKey(error)) throw new DuplicateAccountError();
-      throw error;
-    }
+    } catch (error) { rethrowDuplicateKey(error); }
   },
   async findById(id) {
     if (!mongoose.isValidObjectId(id)) return null;
@@ -156,13 +149,7 @@ export const mongoUserStore: UserStore = {
         { _id: id, passwordHash, $or: [{ googleId: { $exists: false } }, { googleId }] },
         { $set: { googleId } }, { returnDocument: 'after', runValidators: true },
       ).lean<UserDocument>());
-    } catch (error) {
-      if (isDuplicateKey(error)) throw new DuplicateAccountError();
-      throw error;
-    }
-  },
-  async findByEmail(email) {
-    return toUser(await UserModel.findOne({ email }).lean<UserDocument>());
+    } catch (error) { rethrowDuplicateKey(error); }
   },
   async findByGoogleId(googleId) {
     return toUser(await UserModel.findOne({ googleId }).lean<UserDocument>());
@@ -171,10 +158,7 @@ export const mongoUserStore: UserStore = {
     try {
       const created = await UserModel.create(user);
       return toUser(created.toObject<UserDocument>());
-    } catch (error) {
-      if (isDuplicateKey(error)) throw new DuplicateAccountError();
-      throw error;
-    }
+    } catch (error) { rethrowDuplicateKey(error); }
   },
 };
 
@@ -219,39 +203,10 @@ export async function connectDatabase(uri: string): Promise<void> {
   // Passing os avoids the driver's dynamic import('os'), which fails inside Jest's VM.
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000, runtimeAdapters: { os } });
   // Build the unique indexes before accepting requests so duplicate sign-ups are rejected.
-  await migrateAccountIndexes();
   await Promise.all([UserModel.createIndexes(), SessionModel.init()]);
-  await migrateLegacyUsernames();
   await Promise.all([initGroupStores(), initSplitSessionStore(), initLedgerSaveStore()]);
 }
 
 export async function disconnectDatabase(): Promise<void> {
   await mongoose.disconnect();
-}
-
-/** Preserve email data while permitting multiple accounts without an email. */
-async function migrateAccountIndexes(): Promise<void> {
-  const collections = await mongoose.connection.listCollections();
-  if (!collections.some(collection => collection.name === UserModel.collection.name)) return;
-  const indexes = await UserModel.collection.indexes();
-  const emailIndex = indexes.find(index => index.key.email === 1 && Object.keys(index.key).length === 1);
-  if (emailIndex?.name && !emailIndex.sparse) await UserModel.collection.dropIndex(emailIndex.name);
-}
-
-/** Assign collision-safe login names to old accounts without changing IDs or passwords. */
-export function migrateLegacyUsernames(): Promise<void> {
-  const users = UserModel.find({ username: { $exists: false } }).select('displayName').sort({ _id: 1 }).cursor();
-  return users.eachAsync(async user => {
-    const stem = user.displayName.toLowerCase().replace(/[^a-z0-9_.-]/g, '').replace(/^[^a-z0-9]+/, '').slice(0, 24);
-    const base = stem.length >= 3 ? stem : 'user';
-    for (let suffix = 0; ; suffix++) {
-      const username = suffix === 0 ? base : base.slice(0, 20) + '_' + suffix;
-      try {
-        await UserModel.updateOne({ _id: user._id, username: { $exists: false } }, { $set: { username } });
-        return;
-      } catch (error) {
-        if (!isDuplicateKey(error)) throw error;
-      }
-    }
-  });
 }

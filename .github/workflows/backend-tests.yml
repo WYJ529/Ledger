@@ -1,4 +1,4 @@
-name: Backend tests
+name: Backend CI
 
 on:
   push:
@@ -12,22 +12,9 @@ permissions:
 
 jobs:
   backend:
-    name: Backend (${{ matrix.suite }})
+    name: Typecheck, lint, build & test
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Keep this unfiltered: new unit/interface/NFR suites must also run.
-          - suite: all
-            command: npm test -- --ci --runInBand --coverageDirectory=coverage/all
-          - suite: no-mock
-            command: npm run test:no-mock -- --ci
-          - suite: mock
-            command: npm run test:mock -- --ci
-          - suite: interface
-            command: npm run test:interface -- --ci
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
@@ -39,32 +26,12 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - name: Install locked dependencies
+      - name: Install dependencies
         run: npm ci
-      - name: Typecheck and build
+      - name: Typecheck, lint, and build
         run: |
           npm run typecheck
+          npm run lint
           npm run build
-      - name: Run tests and record environment
-        env:
-          TEST_COMMAND: ${{ matrix.command }}
-        run: |
-          mkdir -p test-results
-          {
-            git rev-parse HEAD
-            node --version
-            npm --version
-            printf '%s\n' "$TEST_COMMAND"
-          } > test-results/environment.txt
-          # bash pipefail preserves Jest's failure status while tee retains its output.
-          $TEST_COMMAND --json --outputFile=test-results/results.json 2>&1 | tee test-results/console.txt
-      - name: Save test results and coverage even on failure
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: backend-${{ matrix.suite }}-${{ github.sha }}
-          path: |
-            backend/test-results/
-            backend/coverage/
-          retention-days: 30
-          if-no-files-found: warn
+      - name: Run tests
+        run: npm test -- --ci --runInBand

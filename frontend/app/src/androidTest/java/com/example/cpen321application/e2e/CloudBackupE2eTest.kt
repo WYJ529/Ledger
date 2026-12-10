@@ -1,57 +1,32 @@
 package com.example.cpen321application.e2e
 
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.test.platform.app.InstrumentationRegistry
 import com.example.cpen321application.*
-import com.example.cpen321application.integration.FullStackBackend
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
-import org.junit.rules.RuleChain
 import java.util.UUID
 
-internal class CloudBackupE2eTest {
-    private val compose = createAndroidComposeRule<MainActivity>()
-    private val ui = FullStackUi(compose)
-    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
-    private val account = TestAccount()
-    private lateinit var session: Session
+internal class CloudBackupE2eTest : SignedInE2eTest() {
     private lateinit var initial: LedgerSnapshot
     private lateinit var originalCurrency: String
-    private val storage get() = SessionStorage(context)
-    private var previous: Session? = null
     private fun local() = LedgerRepository(context).use { it.snapshot() }
     private fun slots() = LedgerSavesApi.list(session.token)
     private fun remote(slot: Int) = LedgerSavesApi.load(session.token, slot)
 
-    private val fixture = object : ExternalResource() {
-        override fun before() {
-            FullStackBackend.assumeEnabled()
-            check(BuildConfig.API_BASE_URL.trimEnd('/') == "http://10.0.2.2:3000")
-            val empty = local()
-            check(empty.records.isEmpty()) { "Cloud restore tests need an empty disposable device ledger" }
-            originalCurrency = empty.baseCurrency
-            previous = storage.load()
-            session = AccountApi.register(account.name, account.password, account.password)
-            storage.save(session)
-            LedgerRepository(context).use { repo ->
-                add(repo, "Lunch", "12.50", "expense")
-                add(repo, "Refund", "4", "income")
-                initial = repo.snapshot()
-            }
-        }
-        override fun after() {
-            try {
-                LedgerRepository(context).use { it.restore(LedgerSnapshot(originalCurrency, emptyList())) }
-            } finally {
-                previous?.let(storage::save) ?: storage.clear()
-                AccountApi.logout(session.token)
-            }
+    override fun setUpFixture() {
+        val empty = local()
+        check(empty.records.isEmpty()) { "Cloud restore tests need an empty disposable device ledger" }
+        originalCurrency = empty.baseCurrency
+        LedgerRepository(context).use { repo ->
+            add(repo, "Lunch", "12.50", "expense")
+            add(repo, "Refund", "4", "income")
+            initial = repo.snapshot()
         }
     }
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
+
+    override fun tearDownFixture() {
+        LedgerRepository(context).use { it.restore(LedgerSnapshot(originalCurrency, emptyList())) }
+    }
 
     private fun add(repo: LedgerRepository, merchant: String, amount: String, kind: String) {
         repo.save(LedgerInput(kind, amount, repo.baseCurrency(), "2026-01-15", merchant, "Other", "Fixture: $merchant"),
@@ -118,7 +93,7 @@ internal class CloudBackupE2eTest {
     }
 
     @Test fun staleOverwritePreservesPeerSaveUntilUserConfirmsAgain() {
-        val peer = AccountApi.login(account.name, account.password)
+        val peer = AccountApi.login(actor.name, actor.password)
         try {
             val first = LedgerSavesApi.saveNamed(peer.token, 1, initial, "Peer", null, "Original")
             openCloud()

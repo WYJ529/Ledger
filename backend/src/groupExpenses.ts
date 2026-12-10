@@ -1,17 +1,14 @@
-import { asyncHandler } from './asyncHandler';
 import { isRequestId } from './validation';
-import { publishGroupChange } from './groupMembershipEvents';
+import { publishGroupChange, ExpenseModel, GroupModel, expenseJson, findActiveExpense, findExpenseByRequest, importedByUser, requireGroupMember, type GroupLocals } from './groupStore';
 import { Router } from 'express';
 import { Types } from 'mongoose';
-import { ExpenseModel, GroupModel, expenseJson, importedByUser } from './groupStore';
 import { requireSession, type AuthenticatedLocals } from './session';
 import { splitBill, calculateMeal } from './splitting';
 import { parseMoney, MoneyInputError } from './money';
 import { minorUnitDigits } from './currencies';
-import type { UserStore, SessionStore } from './userStore';
+import { isDuplicateKey, type UserStore, type SessionStore } from './userStore';
 import { groupManagementRouter, groupJson } from './groupManagement';
 import { entrySharingRouter } from './entrySharing';
-import { requireGroupMember, type GroupLocals } from './groupAccess';
 
 function expenseDescription(value: unknown): string {
   const description = typeof value === 'string' ? value.trim() : '';
@@ -63,20 +60,19 @@ function sameExpense(existing: Parameters<typeof expenseJson>[0], input: ReturnT
 export function groupExpensesRouter(users: UserStore, sessions: SessionStore): Router {
   const router = Router();
   router.use(requireSession(users, sessions));
-  router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   router.use(groupManagementRouter(users));
 
-  router.get('/', asyncHandler(async (_req, res) => {
+  router.get('/', async (_req, res) => {
     const { user } = res.locals as AuthenticatedLocals;
     const groups = await GroupModel.find({ memberIds: user.id, deletedAt: null }).sort({ createdAt: -1 }).lean();
     res.json({ groups: groups.map(groupJson) });
-  }));
+  });
 
   router.use('/:groupId', requireGroupMember);
 
   router.use(entrySharingRouter());
 
-  router.get('/:groupId/summary', asyncHandler(async (_req, res) => {
+  router.get('/:groupId/summary', async (_req, res) => {
     const { group, user } = res.locals as GroupLocals;
     const members = await Promise.all(group.memberIds.map(async id => {
       const user = await users.findById(id.toString());
@@ -110,56 +106,47 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
       }),
       recentLimit: 50,
     });
-  }));
+  });
 
-  router.post('/:groupId/expenses', asyncHandler(async (req, res) => {
+  router.post('/:groupId/expenses', async (req, res) => {
     const { group, user } = res.locals as GroupLocals;
-    try {
-      const body = req.body;
-      const values = expenseInput(body, group);
-      if (!isRequestId(body?.requestId)) {
-        throw new MoneyInputError('A valid submission ID is required.');
-      }
-      if (body.requestId.startsWith('split-session-')) {
-        throw new MoneyInputError('This submission ID prefix is reserved for finalized split sessions.');
-      }
-      if (body.requestId.startsWith('personal-entry-')) {
-        throw new MoneyInputError('This submission ID prefix is reserved for shared personal entries.');
-      }
-      const input = {
-        groupId: group._id, createdBy: user.id, requestId: body.requestId,
-        ...values,
-      };
-      // The unique index also protects against simultaneous duplicate requests.
-      let created;
-      try { created = await ExpenseModel.create(input); }
-      catch (error) {
-        if ((error as { code?: number }).code !== 11000) throw error;
-        const existing = await ExpenseModel.findOne().setOptions({ sanitizeFilter: true })
-          .where('groupId').equals(group._id)
-          .where('createdBy').equals(user.id)
-          .where('requestId').equals(body.requestId).lean();
-        if (!existing) throw error;
-        if (!sameExpense(existing, values)) { res.status(409).json({ error: 'This submission was already saved with different details. Refresh the group before adding another bill.' }); return; }
-        res.json({ expense: expenseJson(existing) });
-        return;
-      }
-      publishGroupChange(group._id.toString(), 'expense-added');
-      res.status(201).json({ expense: expenseJson(created) });
-    } catch (error) {
-      if (!(error instanceof MoneyInputError)) throw error;
-      res.status(400).json({ error: error.message });
+    const body = req.body;
+    const values = expenseInput(body, group);
+    const requestId: unknown = body?.requestId;
+    if (!isRequestId(requestId)) {
+      throw new MoneyInputError('A valid submission ID is required.');
     }
-  }));
+    if (requestId.startsWith('split-session-')) {
+      throw new MoneyInputError('This submission ID prefix is reserved for finalized split sessions.');
+    }
+    if (requestId.startsWith('personal-entry-')) {
+      throw new MoneyInputError('This submission ID prefix is reserved for shared personal entries.');
+    }
+    const input = {
+      groupId: group._id, createdBy: user.id, requestId,
+      ...values,
+    };
+    // The unique index also protects against simultaneous duplicate requests.
+    let created;
+    try { created = await ExpenseModel.create(input); }
+    catch (error) {
+      if (!isDuplicateKey(error)) throw error;
+      const existing = await findExpenseByRequest(group._id, user.id, requestId);
+      if (!existing) throw error;
+      if (!sameExpense(existing, values)) { res.status(409).json({ error: 'This submission was already saved with different details. Refresh the group before adding another bill.' }); return; }
+      res.json({ expense: expenseJson(existing) });
+      return;
+    }
+    publishGroupChange(group._id.toString(), 'expense-added');
+    res.status(201).json({ expense: expenseJson(created) });
+  });
 
-  router.put('/:groupId/expenses/:expenseId', asyncHandler(async (req, res) => {
+  const revisionFilter = (revision: number) =>
+    revision === 0 ? { $or: [{ __v: 0 }, { __v: { $exists: false } }] } : { __v: revision };
+
+  router.put('/:groupId/expenses/:expenseId', async (req, res) => {
     const { group, user } = res.locals as GroupLocals;
-    const expenseId = req.params.expenseId;
-    const existing = typeof expenseId === 'string' && /^[a-f\d]{24}$/i.test(expenseId)
-      ? await ExpenseModel.findOne().setOptions({ sanitizeFilter: true })
-        .where('_id').equals(new Types.ObjectId(expenseId)).where('deletedAt').equals(null)
-        .where('groupId').equals(group._id).lean()
-      : null;
+    const existing = await findActiveExpense(group._id, req.params.expenseId);
     if (!existing) { res.status(404).json({ error: 'Expense not found.' }); return; }
     if (existing.splitSessionId) {
       res.status(409).json({ error: 'Finalized receipt allocations cannot be edited. Record a separate correction if needed.' }); return;
@@ -167,40 +154,29 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
     if (existing.createdBy.toString() !== user.id && group.ownerId.toString() !== user.id) {
       res.status(403).json({ error: 'Only the expense creator or group owner can edit this expense.' }); return;
     }
-    try {
-      const revision: unknown = req.body?.revision;
-      if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) {
-        throw new MoneyInputError('Refresh the group to load the current expense version.');
-      }
-      const descriptionOnly = Object.keys(req.body as Record<string, unknown>).every(key => key === 'description' || key === 'revision');
-      const input = descriptionOnly
-        ? { description: expenseDescription(req.body.description) }
-        : expenseInput(req.body, group);
-      // An unchanged form or a retry after an uncertain response needs no further write.
-      const unchanged = 'shares' in input ? sameExpense(existing, input) : existing.description === input.description;
-      if (unchanged) { res.json({ expense: expenseJson(existing) }); return; }
-      const updated = await ExpenseModel.findOneAndUpdate({
-        _id: existing._id, groupId: group._id,
-        ...(revision === 0 ? { $or: [{ __v: 0 }, { __v: { $exists: false } }] } : { __v: revision }),
-      }, { $set: { ...input, updatedBy: user.id }, $inc: { __v: 1 } }, { returnDocument: 'after', runValidators: true });
-      if (!updated) {
-        res.status(409).json({ error: 'This expense has changed since you opened it. Go back and refresh the group before editing again.' }); return;
-      }
-      publishGroupChange(group._id.toString(), 'expense-updated');
-      res.json({ expense: expenseJson(updated) });
-    } catch (error) {
-      if (!(error instanceof MoneyInputError)) throw error;
-      res.status(400).json({ error: error.message });
+    const revision: unknown = req.body?.revision;
+    if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) {
+      throw new MoneyInputError('Refresh the group to load the current expense version.');
     }
-  }));
-  router.delete('/:groupId/expenses/:expenseId', asyncHandler(async (req, res) => {
+    const descriptionOnly = Object.keys(req.body as Record<string, unknown>).every(key => key === 'description' || key === 'revision');
+    const input = descriptionOnly
+      ? { description: expenseDescription(req.body.description) }
+      : expenseInput(req.body, group);
+    // An unchanged form or a retry after an uncertain response needs no further write.
+    const unchanged = 'shares' in input ? sameExpense(existing, input) : existing.description === input.description;
+    if (unchanged) { res.json({ expense: expenseJson(existing) }); return; }
+    const updated = await ExpenseModel.findOneAndUpdate(
+      { _id: existing._id, groupId: group._id, ...revisionFilter(revision) },
+      { $set: { ...input, updatedBy: user.id }, $inc: { __v: 1 } }, { returnDocument: 'after', runValidators: true });
+    if (!updated) {
+      res.status(409).json({ error: 'This expense has changed since you opened it. Go back and refresh the group before editing again.' }); return;
+    }
+    publishGroupChange(group._id.toString(), 'expense-updated');
+    res.json({ expense: expenseJson(updated) });
+  });
+  router.delete('/:groupId/expenses/:expenseId', async (req, res) => {
     const { group, user } = res.locals as GroupLocals;
-    const expenseId = req.params.expenseId;
-    const existing = typeof expenseId === 'string' && /^[a-f\d]{24}$/i.test(expenseId)
-      ? await ExpenseModel.findOne().setOptions({ sanitizeFilter: true })
-        .where('_id').equals(new Types.ObjectId(expenseId)).where('deletedAt').equals(null)
-        .where('groupId').equals(group._id).lean()
-      : null;
+    const existing = await findActiveExpense(group._id, req.params.expenseId);
     if (!existing) { res.status(404).json({ error: 'Expense not found.' }); return; }
     if (existing.createdBy.toString() !== user.id && group.ownerId.toString() !== user.id) {
       res.status(403).json({ error: 'Only the expense creator or group owner can delete this expense.' }); return;
@@ -209,9 +185,7 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
     if (!Number.isSafeInteger(revision) || revision < 0) {
       res.status(400).json({ error: 'Load the current expense version before deleting.' }); return;
     }
-    const filter = { _id: existing._id, groupId: group._id, deletedAt: null,
-      ...(revision === 0 ? { $or: [{ __v: 0 }, { __v: { $exists: false } }] } : { __v: revision }),
-    };
+    const filter = { _id: existing._id, groupId: group._id, deletedAt: null, ...revisionFilter(revision) };
     // Retain the finalization's unique request ID so a concurrent replay cannot recreate a deleted bill.
     const removed = existing.splitSessionId
       ? (await ExpenseModel.updateOne(filter, { $set: { deletedAt: new Date() } })).modifiedCount
@@ -219,6 +193,6 @@ export function groupExpensesRouter(users: UserStore, sessions: SessionStore): R
     if (!removed) { res.status(409).json({ error: 'This expense changed. Review it before deleting.' }); return; }
     publishGroupChange(group._id.toString(), 'expense-deleted');
     res.status(204).end();
-  }));
+  });
   return router;
 }

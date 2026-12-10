@@ -1,10 +1,34 @@
+import { EventEmitter } from 'node:events';
+import type { RequestHandler } from 'express';
 import { MAX_AMOUNT_MINOR } from './money';
 import { Schema, model, Types } from 'mongoose';
-import { publishMembershipChange } from './groupMembershipEvents';
 import { SplitSessionModel } from './splitSessionStore';
 import { CURRENCIES } from './currencies';
+import type { AuthenticatedLocals } from './session';
 
 export { expenseJson, importedByUser } from './groupExpenseJson';
+
+export interface GroupMembershipChange {
+  groupId: string; type: 'joined' | 'left' | 'removed' | 'deleted';
+  /** Internal delivery hint: never included in a client notification. */
+  affectedUserId?: string;
+}
+
+/** Invalidate clients' rosters after persistence; REST remains the source of truth. */
+export const groupMembershipEvents = new EventEmitter();
+
+export function publishMembershipChange(change: GroupMembershipChange): void {
+  try { groupMembershipEvents.emit('changed', change); }
+  catch {
+    // A transport failure must not turn a committed join into a failed HTTP response.
+  }
+}
+
+export interface GroupChange { groupId: string; type: 'expense-added' | 'expense-updated' | 'expense-deleted' | 'renamed' | 'split-finalized' }
+export function publishGroupChange(groupId: string, type: GroupChange['type']): void {
+  try { groupMembershipEvents.emit('groupChanged', { groupId, type } satisfies GroupChange); }
+  catch { /* A committed write must not fail because a transport listener failed. */ }
+}
 
 const groupSchema = new Schema({
   name: { type: String, required: true, trim: true, maxlength: 60 },
@@ -91,4 +115,40 @@ export async function removeAccountGroups(userId: Types.ObjectId): Promise<void>
 
 export async function initGroupStores(): Promise<void> {
   await Promise.all([GroupModel.init(), ExpenseModel.init(), GroupInvitationModel.init()]);
+}
+
+/** Read current membership; callers must not reuse this across requests or broadcasts. */
+export async function findMemberGroup(groupId: unknown, userId: string) {
+  if (typeof groupId !== 'string' || !Types.ObjectId.isValid(groupId) || !Types.ObjectId.isValid(userId)) return null;
+  return GroupModel.findOne().setOptions({ sanitizeFilter: true })
+    .where('_id').equals(new Types.ObjectId(groupId))
+    .where('memberIds').equals(new Types.ObjectId(userId))
+    .where('deletedAt').equals(null).lean();
+}
+
+export type GroupLocals = AuthenticatedLocals & { group: NonNullable<Awaited<ReturnType<typeof findMemberGroup>>> };
+
+/** Run after session authentication; nonmembers and deleted groups share the same 404. */
+export const requireGroupMember: RequestHandler = (req, res, next) => {
+  const { user } = res.locals as AuthenticatedLocals;
+  findMemberGroup(req.params.groupId, user.id).then(group => {
+    if (!group) { res.status(404).json({ error: 'Group not found.' }); return; }
+    res.locals.group = group;
+    next();
+  }, next);
+};
+
+export async function findActiveExpense(groupId: Types.ObjectId, expenseId: unknown) {
+  if (typeof expenseId !== 'string' || !/^[a-f\d]{24}$/i.test(expenseId)) return null;
+  return ExpenseModel.findOne().setOptions({ sanitizeFilter: true })
+    .where('_id').equals(new Types.ObjectId(expenseId))
+    .where('deletedAt').equals(null)
+    .where('groupId').equals(new Types.ObjectId(groupId.toHexString())).lean();
+}
+
+export async function findExpenseByRequest(groupId: Types.ObjectId, createdBy: string, requestId: string) {
+  return ExpenseModel.findOne().setOptions({ sanitizeFilter: true })
+    .where('groupId').equals(new Types.ObjectId(groupId.toHexString()))
+    .where('createdBy').equals(new Types.ObjectId(createdBy))
+    .where('requestId').equals(requestId).lean();
 }

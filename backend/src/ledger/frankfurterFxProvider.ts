@@ -1,8 +1,18 @@
 import { isHistoricalDate } from '../dates';
 import { isSupportedCurrencyCode } from '../currencies';
-import { LedgerServiceError, type ExchangeQuote, type Fetch, type FxProvider } from './providerTypes';
-import { parseFrankfurterQuote } from './frankfurterQuote';
+import { LedgerServiceError, type ExchangeQuote, type Fetch, type FxProvider } from './providers';
 import { object, readJson } from './providerUtils';
+
+function parseFrankfurterQuote(payload: Record<string, unknown>, from: string, to: string, date: string): ExchangeQuote {
+  const value = new Map(Object.entries(object(payload.rates))).get(to);
+  const rate = typeof value === 'number' && value > 0 ? String(value) : '';
+  const rateDate = payload.date;
+  if (payload.base !== from || !/^(?:\d+|\d+\.\d{1,12})$/.test(rate) ||
+      !isHistoricalDate(rateDate) || rateDate > date || Date.parse(date) - Date.parse(rateDate) > 7 * 86400000) {
+    throw new LedgerServiceError(502, 'The exchange-rate service returned an invalid or stale rate. Please retry.');
+  }
+  return { rate, date: rateDate, source: 'Frankfurter / ECB' };
+}
 
 export class FrankfurterFxProvider implements FxProvider {
   private readonly cache = new Map<string, { quote: ExchangeQuote; expires: number }>();

@@ -1,15 +1,8 @@
 package com.example.cpen321application.ui
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.unit.dp
 import com.example.cpen321application.*
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.CountDownLatch
@@ -29,18 +22,19 @@ class GroupMembershipUiTest {
     private val summary = GroupExpenseSummary(group, members, 0, 0, emptyList(), emptyList())
     private val current = AtomicReference(summary)
     private val readSummary = AtomicReference<() -> GroupExpenseSummary>({ current.get() })
-    private val session = Session("unused-ui-test-token", Long.MAX_VALUE,
-        Account("a", "joy@example.com", "Joy", listOf("password"), "2026-10-18"))
+    private val session = testSession()
     private lateinit var live: SplitLiveCallbacks
     private var subscriptions = 0
 
     private fun showGroup(currentSession: Session = session) {
-        val reader = object : GroupExpenseReader {
-            override fun groups(token: String) = listOfNotNull(current.get().takeIf { value ->
-                value.members.any { it.id == currentSession.account.id }
-            }?.group)
-            override fun summary(token: String, groupId: String) = readSummary.get().invoke()
-        }
+        val reader = fakeGroupExpenseReader(
+            groupsProvider = {
+                listOfNotNull(current.get().takeIf { value ->
+                    value.members.any { it.id == currentSession.account.id }
+                }?.group)
+            },
+            summaryProvider = { _, _ -> readSummary.get().invoke() },
+        )
         val connection: @Composable (String, String, SplitLiveCallbacks) -> Unit = { token, id, callbacks ->
             SideEffect { live = callbacks }
             DisposableEffect(token, id) {
@@ -49,18 +43,13 @@ class GroupMembershipUiTest {
                 onDispose { subscriptions-- }
             }
         }
-        compose.setContent { MaterialTheme { Scaffold { insets ->
-            Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                GroupExpensesScreen(currentSession, GroupScreenCallbacks({}, {}), GroupScreenEntry(group.id), GroupScreenServices(reader, liveConnection = connection))
-            }
-        } } }
+        compose.setContent { TestPage {
+            GroupExpensesScreen(currentSession, GroupScreenCallbacks({}, {}), GroupScreenEntry(group.id), GroupScreenServices(reader, liveConnection = connection))
+        } }
         waitFor("+ Add a bill")
     }
 
-    private fun waitFor(text: String) {
-        compose.waitUntil(10000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
-    }
+    private fun waitFor(text: String) = compose.waitForText(text)
 
     private fun joined(reorder: Boolean = false) {
         val added = GroupMember("c", "Taylor")

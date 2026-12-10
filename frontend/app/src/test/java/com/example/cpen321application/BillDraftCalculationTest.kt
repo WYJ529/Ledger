@@ -160,6 +160,8 @@ class BillDraftCalculationTest {
         val calc = draft.calculate(group, 2, bill)
         assertEquals(listOf("gone"), calc.missingParticipants)
         assertFalse(calc.valid)
+        draft.selected = listOf("a")
+        assertFalse(draft.sameAllocation(original))
     }
 
     @Test fun unknownSplitModeCannotBeSaved() {

@@ -1,52 +1,26 @@
 package com.example.cpen321application.e2e
 
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.test.platform.app.InstrumentationRegistry
 import com.example.cpen321application.*
 import com.example.cpen321application.integration.BackendAccount
-import com.example.cpen321application.integration.FullStackBackend
 import java.util.UUID
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
-import org.junit.rules.RuleChain
 
-internal class LiveClaimE2eTest {
-    private val compose = createAndroidComposeRule<MainActivity>()
-    private val ui = FullStackUi(compose)
-    private val backend = FullStackBackend()
+internal class LiveClaimE2eTest : SignedInE2eTest() {
     private val group = "Claims " + UUID.randomUUID().toString().take(8)
-    private val storage get() = SessionStorage(InstrumentationRegistry.getInstrumentation().targetContext)
-    private var previous: Session? = null
-    private lateinit var session: Session
     private lateinit var peer: BackendAccount
     private lateinit var split: GroupSplitSession
 
-    private val fixture = object : ExternalResource() {
-        override fun before() {
-            FullStackBackend.assumeEnabled()
-            check(BuildConfig.API_BASE_URL.trimEnd('/') == "http://10.0.2.2:3000")
-            val owner = backend.register()
-            peer = backend.otherDevice()
-            val id = backend.createGroup(owner, group)
-            backend.join(owner, peer, id)
-            split = GroupLiveSplitApi.start(owner.token, id, SavedSplitStart("Lunch", owner.id, listOf(
-                SplitItemUnit("burger", "Burger", 1200, null), SplitItemUnit("fries", "Fries", 600, null)
-            ), taxCents = 180, tipCents = 90), UUID.randomUUID().toString())
-            session = AccountApi.login(owner.name, owner.password)
-            previous = storage.load()
-            storage.save(session)
-        }
-
-        override fun after() {
-            previous?.let(storage::save) ?: storage.clear()
-            try { AccountApi.logout(session.token) } finally { backend.close() }
-        }
+    override fun setUpFixture() {
+        peer = backend.otherDevice()
+        val id = backend.createGroup(actor, group)
+        backend.join(actor, peer, id)
+        split = GroupLiveSplitApi.start(actor.token, id, SplitStartInput("Lunch", actor.id, listOf(
+            SplitItemUnit("burger", "Burger", 1200, null), SplitItemUnit("fries", "Fries", 600, null)
+        ), taxCents = 180, tipCents = 90), UUID.randomUUID().toString())
     }
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(fixture).around(compose)
 
     private val claim = hasText("Claim") and hasClickAction()
     private val claims get() = compose.onAllNodes(claim)
@@ -84,8 +58,7 @@ internal class LiveClaimE2eTest {
         peerClaimsBurger()
         verifyPeerClaim()
         claimFries()
-        val before = GroupLiveSplitApi.snapshot(peer.token, split.groupId).splitSessions.single()
-        GroupLiveSplitApi.claim(peer.token, split.id, "burger", "unclaim", before.version, UUID.randomUUID().toString())
+        GroupLiveSplitApi.claim(peer.token, split.id, "burger", "unclaim")
 
         ui.waitFor("${peer.name}: CAD 0.00")
         ui.waitFor("${session.account.displayName}: CAD 6.90")
@@ -106,7 +79,7 @@ internal class LiveClaimE2eTest {
         compose.onNodeWithText("Release").assertDoesNotExist()
         val before = GroupLiveSplitApi.snapshot(session.token, split.groupId).splitSessions.single()
         try {
-            GroupLiveSplitApi.claim(session.token, split.id, "burger", "unclaim", before.version, UUID.randomUUID().toString())
+            GroupLiveSplitApi.claim(session.token, split.id, "burger", "unclaim")
             org.junit.Assert.fail("Expected the backend to reject release by a different member")
         } catch (error: ApiException) {
             assertEquals(403, error.status)
@@ -124,13 +97,6 @@ internal class LiveClaimE2eTest {
 
     private fun control(action: String) =
         AccountApi.request("PUT", "/test/live-claims/$action", JSONObject(), session.token)
-
-    @Test fun openReceiptReflectsPeerOwnershipAndAmountsWithoutRefresh() {
-        openReceipt()
-        peerClaimsBurger()
-        verifyPeerClaim()
-        claimFries()
-    }
 
     @Test fun competingClaimShowsWinnerAndAllowsAnotherItem() {
         openReceipt()

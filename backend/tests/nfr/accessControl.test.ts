@@ -1,4 +1,4 @@
-import { required } from '../helpers/required';
+import { required } from '../helpers/testUtils';
 import { randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import request, { type Test } from 'supertest';
@@ -16,14 +16,14 @@ import {
 useLiveHarness('nfr-access-control');
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
-interface Ids { groupId: string; expenseId: string; splitId: string; operationKey: string; invitation: string; memberId: string }
+interface Ids { groupId: string; expenseId: string; splitId: string; invitation: string; memberId: string }
 interface Protected { keys: string[]; method: Method; url: (ids: Ids) => string; body?: object; groupData?: boolean }
 
 // Routes that are public by design. Each one either creates a session from credentials in the body,
 // serves non-personal data, or is a rate-limited guest service.
 const PUBLIC_ROUTES = [
   'POST /register', 'POST /login', 'POST /google', 'POST /google/register', 'POST /google/link',
-  'GET /meta', 'GET /exchange', 'POST /imports/statement-preview',
+  'GET /meta', 'GET /exchange',
   'GET /invite/:token', 'GET /.well-known/assetlinks.json', 'GET /health',
 ];
 
@@ -71,10 +71,9 @@ const PROTECTED_ROUTES: Protected[] = [
   { keys: ['GET /groups/:groupId/snapshot'], method: 'get', url: ids => `/api/groups/${ids.groupId}/snapshot`, groupData: true },
   {
     keys: ['POST /split-sessions/:sessionId/claims'], method: 'post', url: ids => `/api/split-sessions/${ids.splitId}/claims`, groupData: true,
-    body: { unitId: 'fries-1', action: 'claim', version: 1, operationKey: 'nfr-claim-fries-0001' },
+    body: { unitId: 'fries-1', action: 'claim' },
   },
   { keys: ['POST /split-sessions/:sessionId/finalize'], method: 'post', url: ids => `/api/split-sessions/${ids.splitId}/finalize`, body: {}, groupData: true },
-  { keys: ['GET /operations/:operationKey'], method: 'get', url: ids => `/api/operations/${ids.operationKey}`, groupData: true },
 ];
 
 interface Layer { route?: { path: string; methods: Record<string, boolean> }; handle?: { stack?: Layer[] } }
@@ -102,7 +101,7 @@ async function storedData() {
   return Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)));
 }
 
-const ids: Ids = { groupId: '', expenseId: '', splitId: '', operationKey: 'nfr-claim-burger-0001', invitation: '', memberId: '' };
+const ids: Ids = { groupId: '', expenseId: '', splitId: '', invitation: '', memberId: '' };
 
 beforeEach(async () => {
   ids.groupId = harness.groupId;
@@ -116,7 +115,7 @@ beforeEach(async () => {
   const split = await createSplit();
   expect(split.status).toBe(201);
   ids.splitId = split.body.session.id;
-  expect((await claim(ids.splitId, harness.member, 'burger-1', 0, ids.operationKey)).status).toBe(200);
+  expect((await claim(ids.splitId, harness.member, 'burger-1')).status).toBe(200);
   ids.invitation = randomBytes(32).toString('base64url');
   await GroupInvitationModel.create({
     groupId: harness.groupId, inviterId: harness.owner.id, tokenHash: hashToken(ids.invitation), expiresAt: new Date(Date.now() + 86400000),
@@ -124,9 +123,6 @@ beforeEach(async () => {
 });
 
 describe('NFR-1 Access Control and Privacy', () => {
-  // Input: the route table of the real Express app, plus the split-session router that app.ts dispatches through a closure
-  // Expected behavior: every declared route is either in PROTECTED_ROUTES or deliberately listed as public
-  // Expected output: the two lists match exactly, so a new route cannot skip the checks below unnoticed
   test('Every backend route is classified as protected or public', () => {
     const app = createApp() as unknown as { router: { stack: Layer[] } };
     const split = createSplitSessionsRouter(mongoUserStore, mongoSessionStore) as unknown as { stack: Layer[] };
@@ -148,10 +144,6 @@ describe('NFR-1 Access Control and Privacy', () => {
     }],
   ];
 
-  // Input: each protected route, sent by the group owner's client with no, unknown, expired or signed-out credentials
-  // Expected status code: 401
-  // Expected behavior: the request is rejected before any data is read or changed
-  // Expected output: Bearer challenge and { error: "Your session has expired. Please sign in again." }; stored data unchanged
   test.each(credentials)('Every protected route rejects %s', async (_name, token) => {
     const bearer = await token();
     const before = await storedData();
@@ -165,10 +157,6 @@ describe('NFR-1 Access Control and Privacy', () => {
     expect(await storedData()).toEqual(before);
   });
 
-  // Input: every route that exposes or changes one group's data, sent with a valid session of a user outside the group
-  // Expected status code: 404
-  // Expected behavior: a non-member cannot tell the group exists; stored data unchanged
-  // Expected output: a "not found" error for every route
   test('Group routes treat a signed-in non-member as if the group did not exist', async () => {
     const before = await storedData();
     for (const route of PROTECTED_ROUTES.filter(entry => entry.groupData)) {
@@ -179,10 +167,6 @@ describe('NFR-1 Access Control and Privacy', () => {
     expect(await storedData()).toEqual(before);
   });
 
-  // Input: owner-only actions (delete group, remove member, finalize split) sent by a group member who is not the owner
-  // Expected status code: 403
-  // Expected behavior: role permissions are enforced; stored data unchanged
-  // Expected output: the owner-only error message for each action
   test('Owner-only actions are refused for an ordinary member', async () => {
     const before = await storedData();
     const attempts: [string, Test, string][] = [
@@ -198,9 +182,6 @@ describe('NFR-1 Access Control and Privacy', () => {
     expect(await storedData()).toEqual(before);
   });
 
-  // Input: Socket.IO connections to /dutch with no token, an unknown token, and a valid outsider subscribing to the group
-  // Expected behavior: unauthenticated connections are refused; a non-member's subscription is refused
-  // Expected output: connect_error "Authentication required." / "Session expired."; acknowledgement { ok: false, error: "Group not found." }
   test('Live updates refuse unauthenticated clients and non-members', async () => {
     for (const [token, message] of [[undefined, 'Authentication required.'], ['unknown-session-token-00000000', 'Session expired.']] as const) {
       const client = clientFor(token);
@@ -215,9 +196,6 @@ describe('NFR-1 Access Control and Privacy', () => {
     expect(await subscribe(outsider)).toEqual({ ok: false, error: 'Group not found.' });
   });
 
-  // Input: a subscribed member is removed by the owner, and another subscribed member signs out; the owner then claims an item
-  // Expected behavior: the removed member gets only their own access notice; the signed-out socket is disconnected; neither gets group data
-  // Expected output: the owner's socket receives the claim; the other two sockets receive no onGroupUpdated event
   test('Live updates stop for removed members and signed-out sessions', async () => {
     const extra = await mongoUserStore.create({ displayName: 'Second', email: 'second@example.com' });
     const secondAccount = { id: extra.id, token: (await startSession(mongoSessionStore, extra)).token };
@@ -235,7 +213,7 @@ describe('NFR-1 Access Control and Privacy', () => {
 
     const disconnected = nextEvent<string>(signedOutSocket, 'disconnect');
     const delivered = nextEvent(ownerSocket, 'onGroupUpdated');
-    expect((await claim(ids.splitId, harness.owner, 'fries-1', 1, 'nfr-owner-claims-fries')).status).toBe(200);
+    expect((await claim(ids.splitId, harness.owner, 'fries-1')).status).toBe(200);
     await delivered;
     expect(await disconnected).toBe('io server disconnect');
     expect(removedUpdates).toEqual([]);

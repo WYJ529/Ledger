@@ -2,7 +2,7 @@
   "name": "backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Backend service for the CPEN 321 term project",
+  "description": "Backend service for Ledger — personal accounting and shared group expenses",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -12,12 +12,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "node ../scripts/lint-backend.mjs",
     "test": "jest",
-    "test:mock": "jest tests/mock/ --runInBand --coverage --coverageDirectory=coverage/mock",
-    "test:no-mock": "jest tests/no-mock/ --runInBand --coverage --coverageDirectory=coverage/no-mock",
-    "test:interface": "jest tests/mock/ tests/no-mock/ --config=jest.interface.config.js --runInBand --coverage --coverageDirectory=coverage/interface",
+    "test:api": "jest tests/api/ --runInBand",
     "test:unit": "jest tests/unit/ --runInBand --coverage=false",
-    "test:nfr": "jest tests/nfr/ --runInBand",
-    "seed:expense-group": "tsx src/seedExpenseGroup.ts"
+    "test:nfr": "jest tests/nfr/ --runInBand"
   },
   "engines": {
     "node": ">=22.13.0 <23.0.0",

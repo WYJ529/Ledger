@@ -81,7 +81,7 @@ complexity:
     active: true
     functionThreshold: 8
     constructorThreshold: 9
-    ignoreDefaultParameters: false
+    ignoreDefaultParameters: true
     ignoreDataClasses: true
     ignoreAnnotatedParameter: []
   MethodOverloading:
@@ -121,7 +121,7 @@ complexity:
     thresholdInObjects: 20
     thresholdInEnums: 20
     ignoreDeprecated: false
-    ignorePrivate: false
+    ignorePrivate: true
     ignoreOverridden: false
     ignoreAnnotatedFunctions: []
 

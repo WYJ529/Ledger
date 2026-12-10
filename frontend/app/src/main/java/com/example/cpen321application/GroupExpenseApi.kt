@@ -99,3 +99,88 @@ private fun MealCalculation.toJson(digits: Int): JSONObject {
     }
     return JSONObject().put("members", JSONArray(people))
 }
+
+internal data class GroupInvitationLink(val link: String, val expiresAt: String)
+internal data class CreatedGroup(val group: ExpenseGroup, val invitation: GroupInvitationLink)
+internal data class InvitationPreview(val group: ExpenseGroup, val inviterName: String, val expiresAt: String, val alreadyMember: Boolean)
+
+internal object GroupManagementApi {
+    fun create(token: String, name: String, description: String, currency: String, requestId: String): CreatedGroup {
+        val json = AccountApi.request("POST", "/api/groups", JSONObject().put("name", name).put("description", description)
+            .put("currency", currency).put("requestId", requestId), token)
+        return CreatedGroup(parseExpenseGroup(json.getJSONObject("group")), parseInvitation(json.getJSONObject("invitation")))
+    }
+    fun invite(token: String, groupId: String): GroupInvitationLink = parseInvitation(
+        AccountApi.request("POST", "/api/groups/$groupId/invitations", token = token).getJSONObject("invitation"))
+    fun rename(token: String, groupId: String, name: String) {
+        AccountApi.request("PUT", "/api/groups/$groupId/name", JSONObject().put("name", name), token)
+    }
+    fun delete(token: String, groupId: String) { AccountApi.request("DELETE", "/api/groups/$groupId", token = token) }
+    fun leave(token: String, groupId: String): Boolean =
+        AccountApi.request("POST", "/api/groups/$groupId/leave", token = token).getBoolean("deleted")
+    fun removeMember(token: String, groupId: String, memberId: String) {
+        AccountApi.request("DELETE", "/api/groups/$groupId/members/$memberId", token = token)
+    }
+    fun preview(token: String, invitationToken: String): InvitationPreview {
+        val json = AccountApi.request("GET", "/api/groups/invitations/$invitationToken", token = token)
+        return InvitationPreview(parseExpenseGroup(json.getJSONObject("group")), json.getString("inviterName"),
+            json.getString("expiresAt"), json.getBoolean("alreadyMember"))
+    }
+    fun accept(token: String, invitationToken: String): ExpenseGroup = parseExpenseGroup(
+        AccountApi.request("POST", "/api/groups/invitations/$invitationToken/accept", token = token).getJSONObject("group"))
+    private fun parseInvitation(json: JSONObject) = GroupInvitationLink(json.getString("link"), json.getString("expiresAt"))
+}
+
+internal fun parseExpenseGroup(json: JSONObject) = ExpenseGroup(json.getString("id"), json.getString("name"), json.getString("currency"),
+    json.optString("description"), json.optString("ownerId"), json.optInt("memberCount"))
+
+/** Reads `GET /api/groups/{groupId}/summary`; amounts in a custom meal use the group currency's decimals. */
+internal fun parseGroupSummary(json: JSONObject): GroupExpenseSummary {
+    val group = json.getJSONObject("group")
+    val digits = Money.digits(group.getString("currency"))
+    val members = group.getJSONArray("members")
+    val expenses = json.getJSONArray("expenses")
+    return GroupExpenseSummary(
+        parseExpenseGroup(group),
+        List(members.length()) { parseMember(members.getJSONObject(it)) },
+        json.getLong("totalCents"), json.getInt("expenseCount"), parseShares(json.getJSONArray("memberShares")),
+        List(expenses.length()) { parseBill(expenses.getJSONObject(it), digits) },
+    )
+}
+
+private fun parseMember(json: JSONObject) =
+    GroupMember(json.getString("id"), json.getString("displayName"), json.optString("role", "member"))
+
+private fun parseBill(bill: JSONObject, digits: Int): GroupBill {
+    val amountCents = bill.getLong("amountCents")
+    return GroupBill(
+        bill.getString("id"), bill.getString("description"), amountCents, bill.getString("paidBy"),
+        bill.getString("splitMode"), bill.getString("createdAt"), parseShares(bill.getJSONArray("shares")),
+        bill.optBoolean("canEdit"), bill.optInt("revision"),
+        bill.optLong("subtotalCents", amountCents), bill.optLong("taxCents"), bill.optLong("tipCents"),
+        parseMeal(bill.optJSONObject("customCalculation"), digits),
+        bill.optJSONObject("personalEntry")?.optJSONObject("input")?.let(LedgerDatabase::inputFromJson),
+        bill.optBoolean("importedByMe"), bill.optBoolean("canDelete", bill.optBoolean("canEdit")),
+    )
+}
+
+private fun parseMeal(json: JSONObject?, digits: Int): MealCalculation? {
+    if (json == null) return null
+    val members = json.getJSONArray("members")
+    // Preserve historical extra-tax bills as saved final shares until explicitly recalculated.
+    if ((0 until members.length()).any { Money.parse(members.getJSONObject(it).optString("extraTaxRate", "0"), true) != 0L }) return null
+    return MealCalculation(List(members.length()) { index ->
+        val member = members.getJSONObject(index)
+        val subtotal = Money.parse(member.getString("subtotal"), true, digits)!!
+        MealMember(member.getString("userId"), subtotal, member.optString("tipRate", json.optString("tipRate", "0")))
+    })
+}
+
+private fun parseShares(items: JSONArray) = List(items.length()) { parseShare(items.getJSONObject(it)) }
+
+private fun parseShare(share: JSONObject) = BillShare(
+    share.getString("userId"), share.getLong("amountCents"),
+    share.optLongOrNull("percentageBasisPoints")?.toInt(), share.optLongOrNull("adjustmentCents"),
+)
+
+private fun JSONObject.optLongOrNull(key: String): Long? = if (isNull(key)) null else getLong(key)

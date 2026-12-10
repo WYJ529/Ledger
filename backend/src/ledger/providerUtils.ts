@@ -1,4 +1,4 @@
-import { LedgerServiceError } from './providerTypes';
+import { LedgerServiceError } from './providers';
 
 export function isTimeout(error: unknown): boolean {
   const name = typeof error === 'object' && error !== null ? (error as { name?: unknown }).name : undefined;

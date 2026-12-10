@@ -1,10 +1,9 @@
 import { dateProblem } from '../dates';
 import { CURRENCIES, isSupportedCurrencyCode, type Currency } from '../currencies';
-import { formatMinor, parseMinor } from './transactionAmounts';
-import { LedgerValidationError } from './validationError';
+import { formatMinor, LedgerValidationError, parseMinor } from './transactionAmounts';
 
-export { CURRENCIES, type Currency, LedgerValidationError };
-export { convertMinor, currencyDecimals, formatMinor, parseMinor } from './transactionAmounts';
+export { CURRENCIES, type Currency };
+export { convertMinor, currencyDecimals, formatMinor, LedgerValidationError, parseMinor } from './transactionAmounts';
 export const CATEGORIES = [
   'Food', 'Transport', 'Shopping', 'Housing', 'Health', 'Entertainment', 'Salary', 'Other',
 ] as const;
